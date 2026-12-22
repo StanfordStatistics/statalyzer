@@ -1,0 +1,109 @@
+# Statalyzer
+
+Statalyzer is a client-side workbench for introductory statistics. [Design notes](DESIGN.md) compare four existing workflows, explain the interaction model and propose a student usability study.
+
+[Open Statalyzer](https://stanfordstatistics.github.io/statalyzer/) · [Try the simplified Statistics controls](https://stanfordstatistics.github.io/statalyzer/?stats=quick)
+
+![Two datasets open in Statalyzer. Palmer Penguins has three plot tabs, with mean bill length by species selected.](docs/workspace-tabs.jpg)
+
+## Run it
+
+The portable build is `dist/Statalyzer.html`. It embeds the sample data, fonts, icons and JavaScript, including the Plotly.js Cartesian bundle. The normal production site starts at `dist/index.html` and can be served from a static host. Neither build requires an application server. Google Sheets imports need an internet connection.
+
+For development, use a recent Node.js 22 or 24 release and npm.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+The build generates the production site, two portable editions and third-party notices. Use the address printed by Vite for the dev server or preview.
+
+## GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) installs locked dependencies with Node.js 24, runs the test suite, builds the site, and publishes the contents of `dist/` on pushes to `main`. The relative asset paths work under `/statalyzer/` and in the standalone files. Keep local CSV exports outside `dist/` because the build replaces that directory.
+
+For the first deployment, select **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. To publish the current commit again, open [the deployment workflow](https://github.com/StanfordStatistics/statalyzer/actions/workflows/pages.yml) and choose **Run workflow** on `main`. The deployment job links to the published site.
+
+The [Statalyzer project skill](.agents/skills/statalyzer/SKILL.md) describes the workspace structure and checks for changes to plots, analyses, exports, and deployment.
+
+## Try the proposed Statistics controls
+
+Open `dist/Statalyzer-preview.html` or add `?stats=quick` to the development URL. This edition uses the same worksheet and calculations with [a different set of controls below the plot](DESIGN.md#proposal-for-simpler-statistics). The regular edition keeps the checklist.
+
+Drag **Species** to X and **Bill length (mm)** to Y. Under **Statistics for Bill length (mm) by Species**, click **Mean & SD**. Click a mean for a confidence interval or **Five-number summary** to add box plots. Click a selected button again to remove its table columns and marks. Choose **Bill length (mm)** in the name selector to summarize that variable separately. The grouped result stays available.
+
+## Try the interface
+
+* Statalyzer opens the [Palmer Penguins data](https://allisonhorst.github.io/palmerpenguins/) beside a blank plot. Drag the divider to resize the panes or use the arrow keys on the divider. Narrow phones stack the two panes.
+* **Import data** adds a dataset tab at the top. Each dataset opens with a blank plot and remembers the last plot you visited. **New plot** adds a tab above the graph for another analysis of the current data.
+* Try **Duplicate plot** from the active plot tab’s arrow menu, then apply a filter to the copy. Each plot keeps its own filters, axes, facets, point styles, statistics and intervals. Table edits update every analysis of that dataset.
+* Use the active tab’s arrow menu to rename or close a dataset or plot. You can also double-click a tab or press F2 to rename it. Use the arrow keys to switch tabs. **Undo** reopens a closed tab, including all plots of a closed dataset.
+* Open **Statistics** below the blank plot to summarize **All variables** or choose a specific column. Try **Mean and standard deviation** for measurements and **Proportion (%)** for categories. Each column uses its own nonmissing values. Check only the measures you want, then choose **Done**.
+* **Drag a column header** to the bottom edge for X or the left edge for Y. Try **Body mass (g)** on Y to see its distribution. Use **Columns** to find an offscreen variable.
+* With two axes, **Statistics** offers **Individual variables** and **Relationship**. Choose **Both plotted variables** for separate summaries. Switch to **Relationship** to describe rows with both values. You can keep both sets of results visible.
+* **Mean and standard deviation** adds two columns and marks each mean with a bar extending one sample SD in each direction. With a single observation, only the mean is marked. **Five-number summary** adds the minimum, first quartile, median, third quartile and maximum and draws the corresponding box plot. The whiskers extend to the observed extremes. Check either option or both. Unchecking a summary removes its columns and marks together.
+* A measurement plotted against categories starts with dots. Use **Relationship** to add summaries beside each group of dots. **Individual variables** adds a separate summary along the measurement axis. Histograms and scatterplots also keep the original data visible beside the requested summaries.
+* **Style points** once you have X or Y. Drag a header over **Color**, **Size** or **Shape** in the plot to preview it. Color accepts both column types, size uses quantitative columns and shape uses categorical columns. Try coloring by **Species**, sizing by **Flipper length (mm)** and using **Island** for shape. A second drop on a box replaces the mapping.
+* **Compare panels** after assigning an axis by dragging **Species** to the top for column facets or to the right for row facets. Gray placeholders preview the new panels before you drop. You can use one variable per direction. Panels share scales.
+* **Analyze by group** with categorical row facets, column facets, color or shape. Each observed combination in the filtered worksheet gets its own summary, fit or interval. Using the same column twice groups by it once. Quantitative mappings, including numeric facets, leave the analysis together. Switch a numeric code to categorical to group by it.
+* **Download CSV** on a results table saves `analysis.csv` with every page of results, group labels and unrounded numeric values. Use the download button in a confidence interval to include both bounds and the selected confidence level. A Status column explains warnings and unavailable estimates.
+* Drop another header on an occupied edge to replace its variable. Drag an assigned header to the opposite edge to swap axes or swap facets. Click **×** beside the variable name on its plot edge to remove it. Clearing the last axis also clears the facets and point styles.
+* For a keyboard drag, focus a header and press Space. Use an arrow key to preview an edge, Enter to drop or Escape to cancel. Use C for color, S for size, H for shape or P to add a predictor when available.
+* **Click the column name** to rename it. Press Enter or click away to save, or Escape to cancel. Click the type icon to switch between quantitative and categorical. If a nonblank value cannot be converted to a number, the error identifies the row and the column stays unchanged. The arrow menu only sorts.
+* Click a point to reveal its table row. Select a table cell to highlight the corresponding point, category or bin. Editing the worksheet updates the plot and statistics immediately.
+* **Code** opens a third pane showing a short Python or R script. The workspace itself uses Plotly.js entirely in the browser. Download `plot-data.csv` from this pane and run `plot.py` or `plot.R` in the same folder. Python uses pandas and Plotly Express (`python -m pip install pandas plotly statsmodels`, with statsmodels needed only for a fitted line). R draws a static plot with ggplot2 (`install.packages("ggplot2")`).
+* The plot data CSV reflects the current variables, filters and visible facet page. Some plots need prepared data, such as fitted values or long-form pairs. Download a fresh CSV after changing the data or mappings. The short scripts use library defaults for binning, scales and styling. They can omit custom point packing, selected rows, bands and other overlays. For grouped fits that cannot be reproduced from just the visible rows, the plot data CSV can include the fitted coefficients.
+* In Python, **Exact code** generates a self-contained Plotly script for the current view. It includes the plotted values, row indices for clickable points, hover labels and calculated layers. Review the data before sharing. Switch back with **Simple code**.
+* The **worksheet** supports value editing, adding or removing rows and columns, and CSV export of the displayed subset. Find **Delete variable** under **Columns**. Search and sort affect the grid. Filters affect the grid, plot and statistics. Undo restores the preceding state.
+* The datasets, plot tabs and undo history live in this page until you refresh or close it. Download a CSV of important edits or results before leaving.
+* **Import data** accepts UTF-8 delimited text, pasted cells or a [public Google Sheets link](https://developers.google.com/chart/interactive/docs/spreadsheets). The first nonblank row supplies column names. The selected tab is downloaded once directly from Google without account credentials. For restricted sheets use a local CSV. There are no uploads to an analysis service.
+
+## Describe a relationship
+
+| Variables | What to try in **Statistics** → **Relationship** |
+| --- | --- |
+| Two categorical | Put **Species** on X and **Island** on Y. The two-way table has species in columns and islands in rows. Choose **Proportion (%)**. The table starts **Within Species** (each column). Switch to **Within Island** (each row) or **All pairs** in the table header. |
+| Categorical and quantitative | Put **Sex** on X and **Body mass (g)** on Y. Compare means, medians and spreads by group. Choose **Compare means** or **Compare medians** for a difference. |
+| Two quantitative | Put **Flipper length (mm)** on X and **Body mass (g)** on Y. Choose Pearson correlation or R². **Regression line** draws the least-squares line and shows its equation. You can request the slope and intercept separately. |
+
+Each selection updates the tables immediately. Uncheck a measure to remove it or use **Clear all**. **Full table** shows a broader summary on request. Changing an axis resets the relationship. Summaries for **All variables** or a named column persist.
+
+### Compare two percentages
+
+With **Species** on X and **Island** on Y, choose **Proportion (%)** and leave **Within Species** selected. Check the boxes for Biscoe and Dream in the Adelie column. The table numbers the selections in click order. It subtracts the second percentage from the first using unrounded values, giving **28.95% − 36.84% = −7.89 percentage points**. The arrows reverse the order. Uncheck a cell to remove it, or check a third to replace the second selection.
+
+Click the underlined **−7.89** for the interval on the difference. Click either original percentage for its own interval. The comparison and interval each have a CSV download. A comparison repeats for every categorical grouping. Changing the denominator clears the comparison and its interval.
+
+### Confidence intervals
+
+Click a mean marker on the plot or an underlined mean, proportion or difference in the table. The two-sided interval opens below the table. Click **95%** to change the level or choose **Custom…** and enter a percentage. Clicking another estimate switches the interval. Closing it leaves the summary and plot intact. The plot’s bars still indicate one sample standard deviation.
+
+For example, drag **Island** to X and **Bill length (mm)** to Y. Choose **Mean and standard deviation**. Click **38.951** to get the 95% interval for the Torgersen mean, about 38.10 to 39.80 mm. To estimate a difference, choose **Compare means**, select Torgersen and Biscoe, then click the difference. Its 95% interval runs from −7.42 to −5.19 mm. Reversing the order changes both bounds.
+
+You can also click a percentage in a two-way table. The denominator follows the selected row, column or total. Categorical facets, colors and shapes repeat that estimate within each observed combination. The clicked combination appears first. These are individual intervals without a simultaneous coverage adjustment.
+
+For a fitted line, choose **Fit regression model** for predictions and residuals. Drop quantitative headers into the predictor area to add predictors. Use the back arrow to return to the sample statistics.
+
+## Statistical coverage and limits
+
+| Question | Available methods |
+| --- | --- |
+| What does the sample look like? | Means, sample standard deviations, five-number summaries, proportions, histograms, box plots, dot plots, heatmaps, stacked bars and scatterplots |
+| How do measurements relate? | Pearson correlation, R², simple and multiple least squares with numeric predictors, residuals, coefficient tests, fitted values, confidence bands and prediction intervals |
+| How do means compare? | One-sample t interval for a mean, Welch’s t interval for independent groups or columns, paired t interval for within-row differences |
+| How do categories compare? | Wilson score interval for a proportion. Differences in percentage points use an unpooled z interval for disjoint groups or a multinomial z interval for a shared sample. A 0% or 100% cell uses conservative binomial bounds. See the [calculation notes](DESIGN.md#comparing-two-percentages). |
+| What is the probability or percentile? | Normal, t, F, chi-square, binomial, Poisson, uniform, exponential and geometric calculators |
+
+Blank cells, NA, N/A, NaN and null are missing. Analyses use available complete cases for the required roles. Independent columns omit missing cells separately. Facets use the distinct values among plotted observations, including exact numeric values and a **Missing** group for blank facet cells. Missing group labels are distinct from the literal category “Missing”. Page through the grid when there are many levels. Color, size and shape share scales across facets. Missing style values have a separate legend entry and stay in the analysis. Summary SD uses n − 1 and quartiles use linear interpolation. For multiple regression the main interval and hypothesis refer to the first slope, conditional on other predictors. The shaded band in simple regression is pointwise for the conditional mean.
+
+The app assumes individual observations and does not infer study design from data types. It cannot establish independence, random assignment or representativeness. The methods cover a broad introductory syllabus. More specialized methods such as mixed models, complex survey designs and multiple-comparison adjustments are outside this implementation.
+
+Computation and storage use the user's browser resources. Large point plots thin the displayed marks while computing statistics from all complete cases. Charts limit the displayed categories and flag truncation. This is a teaching tool with automated numerical checks and browser walkthroughs. It has not been evaluated in a classroom.
+
+## Sample provenance
+
+Horst, Hill and Gorman (2020), [palmerpenguins](https://doi.org/10.5281/zenodo.3960218). Data collected by Kristen Gorman and Palmer Station LTER, released under CC0. The bundled CSV comes from the [package repository](https://github.com/allisonhorst/palmerpenguins/blob/main/inst/extdata/penguins.csv). The interface presents readable column names and units.

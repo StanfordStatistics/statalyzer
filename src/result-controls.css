@@ -1,0 +1,29 @@
+.results .result-heading {
+  height: auto;
+  min-height: 32px;
+  margin-left: -6px;
+  gap: 5px;
+}
+.result-heading h2 {
+  flex: 1;
+  line-height: 1.3;
+}
+.result-heading h2.long-title {
+  font-size: 14px;
+}
+.results .equation + .hypothesis {
+  margin-top: 0;
+}
+.results .test-caution {
+  color: #5e6277;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 4px 0 12px;
+}
+.results .btn.test-toggle {
+  color: var(--deep);
+  margin: 0 0 14px;
+}
+.results .btn.test-toggle:hover {
+  background: var(--tint);
+}

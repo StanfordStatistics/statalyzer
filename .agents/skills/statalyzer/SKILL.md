@@ -1,0 +1,25 @@
+---
+name: statalyzer
+description: Develop, test, and deploy the browser-only Statalyzer app. Use for changes to its dataset and plot tabs, statistical methods, Plotly charts, generated examples, portable HTML, or GitHub Pages build.
+---
+
+# Working on Statalyzer
+
+Consult [README.md](../../../README.md) for the current workflows and [DESIGN.md](../../../DESIGN.md) for the reasoning behind the controls.
+
+## Follow the data
+
+- Keep calculations in the browser. The Google Sheets importer requests a public CSV directly. Use sample or synthetic data for testing.
+- `src/workspaceState.js` owns the dataset and plot tabs. Edits affect every plot of a dataset. Filters, assignments, selected statistics, and intervals belong to individual plots. Check inactive plots after retyping or removing a column.
+- `src/axes.js` separates physical axes from statistical roles. For a grouped analysis, the measurement can be on either axis. Check both orientations.
+- `src/analysis.js` partitions by observed combinations of categorical facets, color, and shape. Compare the plotted guides, tables, intervals, and CSV export for the same filtered rows. Round only for display.
+- Both Statistics interfaces share the analysis logic. Use `?stats=quick` to exercise the direct buttons alongside the default checklist. New summaries should appear only after selection.
+- If the plot changes, check the corresponding Python and R recipes, the downloaded plot data, and the self-contained Python figure.
+
+## Check a change
+
+Use Node 24 and `npm ci` in a clean checkout. Run `npm test` and `npm run build`. The build replaces `dist/`, so keep user exports elsewhere. Use `npm run preview` to test the generated site.
+
+A useful smoke test is to drag Species to X and Bill length (mm) to Y, select the mean and standard deviation, and click the Adelie mean for an interval. Duplicate the plot, filter the copy, and return to the original. The original should still contain all three species and its interval.
+
+For a requested release, check [the Pages workflow](../../../.github/workflows/pages.yml). It builds from the lockfile on `main` and uploads only the clean `dist/` output. Preserve relative asset paths for the project subdirectory and portable HTML. Verify the deployment for the intended commit and open both the site and the preview.

@@ -1,0 +1,360 @@
+import React, { useState, useMemo, useEffect, useRef, useReducer } from 'react'
+import { createRoot } from 'react-dom/client'
+import { LuUndo2, LuRedo2, LuHelpCircle, LuX, LuCalculator, LuTable2, LuUpload } from 'react-icons/lu'
+import { Modal, IconButton } from './ui.jsx'
+import { Workspace, Filters } from './Workspace.jsx'
+import { ImportDialog } from './DataView.jsx'
+import { Probability } from './Probability.jsx'
+import { quickStatistics } from './QuickStatistics.jsx'
+import { parseCSV } from './data.js'
+import { analyzeWorkspace, filterIndices } from './analysis.js'
+import penguins from './penguins.csv?raw'
+import { currentDataset, currentAnalysis, initialWorkspace, workspaceReducer } from './workspaceState.js'
+import { DatasetTabs } from './WorkspaceTabs.jsx'
+import './styles.css'
+import './workspace.css'
+
+const sample = parseCSV(penguins, 'Palmer Penguins')
+sample.sample = true
+const names = [
+  'Species',
+  'Island',
+  'Bill length (mm)',
+  'Bill depth (mm)',
+  'Flipper length (mm)',
+  'Body mass (g)',
+  'Sex',
+  'Year',
+]
+sample.columns.forEach((col, i) => (col.name = names[i]))
+
+function Header({ open, history, dispatch, notify }) {
+  return (
+    <header className="top">
+      <div className="brand">
+        <img src="./mark.svg" alt="" />
+        Statalyzer
+      </div>
+      {history.now.datasets.length > 0 && (
+        <DatasetTabs workspace={history.now} {...{ dispatch, notify }} add={() => open('import')} />
+      )}
+      <div className="top-actions">
+        <IconButton
+          label="Undo"
+          disabled={!history.past.length}
+          onClick={() => dispatch({ type: 'undo' })}
+        >
+          <LuUndo2 />
+        </IconButton>
+        <IconButton
+          label="Redo"
+          disabled={!history.future.length}
+          onClick={() => dispatch({ type: 'redo' })}
+        >
+          <LuRedo2 />
+        </IconButton>
+        <i />
+        <IconButton label="Probability calculator" onClick={() => open('probability')}>
+          <LuCalculator />
+        </IconButton>
+        <IconButton label="Help" onClick={() => open('help')}>
+          <LuHelpCircle />
+        </IconButton>
+      </div>
+    </header>
+  )
+}
+
+function EmptyWorkspace({ open, dispatch }) {
+  return (
+    <main className="empty-workspace">
+      <LuTable2 />
+      <h1>Open a dataset</h1>
+      <p>Import a CSV, paste a table or link a public Google Sheet.</p>
+      <div className="row">
+        <button className="btn primary" onClick={() => open('import')}>
+          <LuUpload />
+          Import data
+        </button>
+        <button className="btn" onClick={() => dispatch({ type: 'import', data: sample })}>
+          Use sample data
+        </button>
+      </div>
+    </main>
+  )
+}
+function Help({ close }) {
+  return (
+    <Modal className="help" title="Working with Statalyzer" onClose={close}>
+      <h3>Datasets and plots</h3>
+      <p>
+        <b>Import data</b> opens another dataset at the top. <b>New plot</b> adds a blank plot to the
+        current dataset. Edits to the table apply to every plot for that dataset. Each plot keeps its own
+        filters, statistics and intervals.
+      </p>
+      <p>
+        Use the arrow on the active tab to rename or close it. Choose <b>Duplicate plot</b> to try a
+        variation with the same settings. Double-click a tab or press F2 to rename it. Use the left and
+        right arrow keys to switch tabs. <b>Undo</b> can reopen a closed tab.
+      </p>
+      <h3>Start with a plot</h3>
+      <p>
+        Drag a header to the bottom for X or the left for Y. Once you have an axis, drag another header
+        to the top for column facets or to the right for row facets. Gray panels preview the layout.
+      </p>
+      <h3>Show more about each observation</h3>
+      <p>
+        Drop a header onto <b>Color</b>, <b>Size</b> or <b>Shape</b> in the middle of the plot. Color
+        accepts any column. Size uses numbers and shape uses categories. Hover to preview, then release
+        to apply. On a histogram, each symbol belongs to the bin containing its value.
+      </p>
+      <p>
+        Panels share scales. Categorical facets, color and shape split the analysis into one group for
+        each observed combination. Quantitative mappings and size only affect the display. Click × beside
+        a variable name to remove it. Clearing the last axis clears all mappings.
+      </p>
+      <p>
+        For a keyboard drag, focus a header and press Space. Use the arrow keys to choose an edge, C for
+        color, S for size, H for shape or P for a predictor when available. Press Enter to drop or Escape
+        to cancel.
+      </p>
+      <h3>Reproduce the plot</h3>
+      <p>
+        Choose <b>Code</b> and select Python or R. Download <b>plot-data.csv</b> and run the short script
+        in the same folder. R draws a static version with ggplot2, so the styling may differ. Python uses
+        pandas and Plotly Express. In Python, choose <b>Exact code</b> to include the plotted values,
+        custom marks and statistical guides in one script. Check the data before sharing.
+      </p>
+      <h3>Edit a column</h3>
+      <p>
+        Click the type icon to switch between quantitative and categorical. Every nonblank value must be
+        numeric to switch to quantitative. Click a name to rename it. Use the arrow to sort. Click a
+        plotted point to find its row, or select a cell to highlight the observation.
+      </p>
+      <h3>Choose sample statistics</h3>
+      <p>
+        {quickStatistics ? (
+          <>
+            Below the plot, choose a name next to <b>Statistics for</b>. Click a statistic to add it,
+            then click it again to remove it.{' '}
+          </>
+        ) : (
+          <>
+            Open <b>Statistics</b> below the plot. Check the quantities you want and choose <b>Done</b>
+            .{' '}
+          </>
+        )}
+        Even with empty axes, you can summarize <b>All variables</b> or choose one by name. Each variable
+        uses its own nonmissing values. For a categorical variable, choose <b>Proportion (%)</b> to see
+        the percentage in each category. Use <b>Clear all</b> to remove your selections.
+      </p>
+      <p>
+        For a quantitative variable,{' '}
+        <b>{quickStatistics ? 'Mean & SD' : 'Mean and standard deviation'}</b> adds a marker at the mean
+        with a bar extending one sample standard deviation in each direction. A single observation has no
+        sample SD. <b>Five-number summary</b> adds a box from the first to the third quartile, with a
+        line at the median and whiskers at the minimum and maximum. You can select both.
+      </p>
+      <h3>Explore a relationship</h3>
+      <p>
+        Drag a variable to each axis.{' '}
+        {quickStatistics ? (
+          <>Choose the pair of names for their relationship or one name for a separate summary. </>
+        ) : (
+          <>
+            Switch between <b>Individual variables</b> and <b>Relationship</b> to keep both summaries in
+            view.{' '}
+          </>
+        )}
+        Relationship measures use rows with both values.
+      </p>
+      <p>
+        <b>Two categorical variables.</b> With Species on X and Island on Y, choose <b>Proportion (%)</b>
+        . Use <b>Within Species</b> to see where each species lives, <b>Within Island</b> to see which
+        species live on each island, or <b>All pairs</b> for percentages of the entire table.
+      </p>
+      <p>
+        Check two cells in the same percentage table. The difference is the first percentage minus the
+        second, in percentage points. Use the arrows to reverse the order, or uncheck a cell to change
+        the comparison. Checking another cell replaces the second selection.
+      </p>
+      <p>
+        <b>One variable of each type.</b> Plot Body mass by Species and choose a summary. Select two
+        groups to compare their means or medians.
+      </p>
+      <p>
+        <b>Two quantitative variables.</b> Choose <b>Correlation (r)</b> for linear association or{' '}
+        <b>Regression line</b> to draw the fitted line and see its equation.
+      </p>
+      <h3>Work with results</h3>
+      <p>
+        Categorical facets, colors and shapes split summaries by each observed combination.
+        <b> Download CSV</b> saves every row of that table, including groups on other plot pages.
+      </p>
+      <h3>Make a confidence interval</h3>
+      <p>
+        Click an underlined mean, proportion or difference to see its two-sided confidence interval. You
+        can also click a mean marker on the plot. Click <b>95%</b> to change the confidence level. After
+        choosing <b>Compare means</b> or checking two percentages, click the resulting difference for its
+        interval. The interval follows the displayed order. The bars on the plot still show one standard
+        deviation on either side of the mean.
+      </p>
+      <p>
+        Mean intervals use the sample standard deviation. Separate groups use Welch’s method. For matched
+        pairs, each row contributes one difference. Single proportions use Wilson intervals. For a
+        difference, the app accounts for whether both percentages use the same observations. A value of
+        0% or 100% triggers conservative binomial bounds. Check that observations or matched pairs are
+        independent and that small samples have no extreme outliers. The confidence level applies to each
+        interval separately.
+      </p>
+      <h3>Data and privacy</h3>
+      <p>
+        Files are analyzed on this device. A Sheets import requests a public CSV directly from Google.
+        Datasets and plots stay in this page until you refresh or close it. Download your data and
+        results to keep a copy.
+      </p>
+      <p className="muted">
+        Sample data from{' '}
+        <a href="https://allisonhorst.github.io/palmerpenguins/" target="_blank" rel="noreferrer">
+          palmerpenguins
+        </a>{' '}
+        by Horst, Hill and Gorman. Data collected by Kristen Gorman and Palmer Station LTER. CC0.
+      </p>
+      <button className="btn primary" onClick={close}>
+        Got it
+      </button>
+    </Modal>
+  )
+}
+
+function App() {
+  const [history, send] = useReducer(workspaceReducer, sample, initialWorkspace)
+  const dataset = currentDataset(history.now)
+  const plot = currentAnalysis(dataset)
+  const data = dataset?.data
+  const { c, filters } = plot ?? {}
+  const [dialog, open] = useState('')
+  const [file, setFile] = useState(null)
+  const [message, setMessage] = useState('')
+  const timer = useRef()
+  const slide = useRef(null)
+  const indices = useMemo(() => data && filterIndices(data, filters), [data, filters])
+  const a = useMemo(() => data && analyzeWorkspace(data, c, indices), [data, c, indices])
+  const dispatch = (action) => {
+    if (action.type === 'undo' || action.type === 'redo') setMessage('')
+    send({ ...action, gesture: slide.current })
+  }
+  const notify = (text) => {
+    setMessage(text)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMessage(''), 3500)
+  }
+  const close = () => {
+    open('')
+    setFile(null)
+  }
+  // Keep one undo entry per slider drag.
+  useEffect(() => {
+    const start = (e) => {
+      slide.current = e.target.matches('input[type="range"]') ? {} : null
+    }
+    const end = () => {
+      slide.current = null
+    }
+    window.addEventListener('pointerdown', start, true)
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+    return () => {
+      window.removeEventListener('pointerdown', start, true)
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+    }
+  }, [])
+  useEffect(() => {
+    function key(e) {
+      if (
+        e.target.closest('input,textarea,select,dialog') ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.key.toLowerCase() !== 'z'
+      )
+        return
+      e.preventDefault()
+      setMessage('')
+      send({ type: e.shiftKey ? 'redo' : 'undo' })
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  function onFilter(filters) {
+    dispatch({ type: 'filter', filters })
+    close()
+  }
+  function edit(next, removed) {
+    if (removed == null) {
+      const index = data.columns.findIndex((col, i) => col.type !== next.columns[i].type)
+      if (index >= 0 && dataset.plots.some((view) => view.filters.some((f) => f.index === index))) {
+        notify('Cleared filters on ' + next.columns[index].name + '.')
+      }
+    }
+    dispatch({ type: 'edit', data: next, removed })
+  }
+  return (
+    <div
+      className="app"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        if (e.dataTransfer.files.length) {
+          setFile(e.dataTransfer.files[0])
+          open('import')
+        }
+      }}
+    >
+      <Header {...{ open, history, dispatch, notify }} />
+      <div
+        className="page"
+        role={dataset ? 'tabpanel' : undefined}
+        id="Dataset-panel"
+        aria-labelledby={dataset ? 'Dataset-' + dataset.id : undefined}
+      >
+        {dataset ? (
+          <Workspace
+            key={dataset.id}
+            onChange={edit}
+            {...{ a, indices, filters, notify, dataset, dispatch, onFilter, open }}
+            replace={(c) => dispatch({ type: 'replace', c })}
+            update={(diff) => dispatch({ type: 'update', diff })}
+          />
+        ) : (
+          <EmptyWorkspace {...{ open, dispatch }} />
+        )}
+      </div>
+      {dialog === 'import' && (
+        <ImportDialog
+          {...{ file, sample }}
+          onImport={(data) => {
+            dispatch({ type: 'import', data })
+            close()
+          }}
+          onClose={close}
+        />
+      )}
+      {dialog === 'filters' && (
+        <Filters data={data} initial={filters} onClose={close} apply={onFilter} />
+      )}
+      {dialog === 'help' && <Help close={close} />}
+      {dialog === 'probability' && <Probability onClose={close} />}
+      {message && (
+        <div role="status" className="toast">
+          {message}
+          <button aria-label="Dismiss" onClick={() => setMessage('')}>
+            <LuX />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)

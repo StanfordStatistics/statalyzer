@@ -1,0 +1,261 @@
+/* Dataset tabs live in the app bar. The second rail belongs to the plot pane. */
+.workspace-tabs,
+.workspace-tab,
+.tab-rail [role='tablist'] {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.workspace-tabs {
+  gap: 4px;
+  max-width: 100%;
+  container: tabs / inline-size;
+}
+.dataset-tabs {
+  height: 100%;
+  flex: 1;
+}
+.tab-rail {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tab-rail::-webkit-scrollbar {
+  display: none;
+}
+.tab-rail [role='tablist'] {
+  gap: 4px;
+  width: max-content;
+}
+.workspace-tab {
+  flex: none;
+  position: relative;
+  border-radius: 8px;
+  color: #62667c;
+}
+.workspace-tab:hover {
+  color: var(--ink);
+  background: #eef0f6;
+}
+.workspace-tab [role='tab'] {
+  min-width: 0;
+  padding: 0 11px;
+  height: 36px;
+  border-radius: inherit;
+  font-weight: 545;
+  text-align: left;
+  letter-spacing: -0.01em;
+}
+.workspace-tab [role='tab'] span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.workspace-tab [role='tab']:focus-visible,
+.tab-options:focus-visible {
+  outline-offset: -2px;
+}
+.workspace-tab[data-current] {
+  color: var(--ink);
+}
+.workspace-tab[data-current] [role='tab'] {
+  padding-right: 2px;
+  font-weight: 625;
+}
+.workspace-tab[data-current] [role='tab'] svg {
+  color: var(--accent);
+}
+.workspace-tab .tab-options {
+  width: 25px;
+  flex: none;
+  height: 26px;
+  margin: 0 4px 0 1px;
+  color: #73758a;
+  border-radius: 5px;
+}
+.tab-options svg {
+  font-size: 15px;
+}
+.tab-options:is(:hover, [aria-expanded='true']) {
+  background: #e7e2fd;
+  color: var(--deep);
+}
+.tab-name {
+  margin: 2px;
+  width: 190px;
+  max-width: calc(100% - 4px);
+  height: 31px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  outline: 0;
+  background: white;
+  font-size: 13px;
+  color: var(--ink);
+}
+.add-tab {
+  flex: none;
+  height: 32px;
+  border-radius: 7px;
+  font-weight: 570;
+  font-size: 13px;
+  gap: 5px;
+  padding: 0 9px;
+  white-space: nowrap;
+  color: var(--deep);
+}
+.add-tab:hover {
+  background: var(--tint);
+}
+.add-tab svg {
+  font-size: 16px;
+  stroke-width: 2.3;
+}
+.workspace-tabs > .icon-btn {
+  width: 23px;
+  height: 30px;
+}
+.dataset-tabs .tab-rail,
+.dataset-tabs [role='tablist'],
+.dataset-tabs .workspace-tab {
+  height: 100%;
+}
+.dataset-tabs .workspace-tab {
+  border-radius: 0;
+  max-width: clamp(110px, 100cqw - 198px, 235px);
+  font-size: 14px;
+}
+.dataset-tabs .workspace-tab:hover {
+  background: #f8f8fc;
+}
+.dataset-tabs [role='tab'] {
+  height: 100%;
+}
+.dataset-tabs .workspace-tab[data-current] {
+  color: var(--deep);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.dataset-tabs .add-tab {
+  margin-left: 6px;
+  background: var(--tint);
+  padding: 0 12px;
+}
+.dataset-tabs .add-tab:hover {
+  background: #e8e1ff;
+}
+.plot-tabs {
+  font-size: 13.5px;
+  flex: 1;
+}
+.plot-tabs .workspace-tab {
+  max-width: min(270px, 100cqw - 169px);
+}
+.plot-tabs .tab-rail {
+  padding: 2px;
+  margin-left: -2px;
+}
+.plot-tabs [role='tab'] svg {
+  font-size: 16px;
+}
+.plot-tabs .workspace-tab[data-current] {
+  background: white;
+  box-shadow:
+    0 0 0 1px #dddfeb,
+    0 1px 3px #22203f0c;
+}
+.plot-tabs .add-tab {
+  color: #585d73;
+}
+.plot-tabs .add-tab:hover {
+  color: var(--deep);
+}
+.empty-workspace {
+  margin: auto;
+  padding: 20px;
+  text-align: center;
+}
+.empty-workspace > svg {
+  font-size: 40px;
+  color: var(--accent);
+}
+.empty-workspace h1 {
+  margin: 12px 0 6px;
+}
+.empty-workspace p {
+  color: var(--muted);
+}
+.empty-workspace .row {
+  justify-content: center;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+@media (max-width: 890px) {
+  .dataset-tabs .workspace-tab {
+    font-size: 13px;
+  }
+}
+@media (max-width: 649px) {
+  .dataset-tabs {
+    order: 3;
+    flex-basis: 100%;
+    height: 40px;
+  }
+  .dataset-tabs .workspace-tab {
+    max-width: min(200px, 100cqw - 169px);
+  }
+  .dataset-tabs .add-tab {
+    font-size: 12px;
+    padding: 0 7px;
+    margin: 0;
+  }
+  .dataset-tabs .tab-rail {
+    flex: 1;
+  }
+}
+@container analysis (max-width: 560px) {
+  .analysis .workspace-head {
+    padding: 9px 0;
+    gap: 6px;
+  }
+  .plot-tabs {
+    font-size: 13px;
+  }
+  .plot-tabs .add-tab {
+    padding: 0 6px;
+  }
+}
+@container tabs (max-width: 398px) {
+  .plot-tabs .add-tab span {
+    display: none;
+  }
+  .plot-tabs .workspace-tab {
+    max-width: clamp(75px, 100cqw - 95px, 250px);
+  }
+  .plot-tabs .add-tab {
+    color: var(--deep);
+    background: var(--tint);
+  }
+}
+@container tabs (min-width: 301px) {
+  .dataset-tabs .workspace-tab:only-child {
+    max-width: min(235px, 100cqw - 141px);
+  }
+}
+@container tabs (max-width: 300px) {
+  .dataset-tabs .workspace-tab {
+    max-width: max(82px, 100cqw - 101px);
+  }
+  .dataset-tabs .add-tab {
+    padding-inline: 7px;
+    margin: 0;
+  }
+  .dataset-tabs .add-tab span {
+    display: none;
+  }
+}
+@container tabs (max-width: 195px) {
+  .workspace-tab [role='tab'] svg {
+    display: none;
+  }
+}

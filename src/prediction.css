@@ -1,0 +1,84 @@
+.prediction-tool {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.prediction-input {
+  margin-top: 16px;
+}
+.prediction-input label {
+  font-weight: 555;
+}
+.prediction-input small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 450;
+}
+.prediction-input .field {
+  width: min(44%, 148px);
+  flex: none;
+  font-weight: 450;
+}
+.prediction-input input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 13px 0 0;
+}
+.prediction-value {
+  display: grid;
+  text-align: center;
+  gap: 5px;
+  margin-top: 20px;
+  padding: 15px;
+  background: var(--tint);
+  border-radius: 10px;
+  font-weight: 520;
+}
+.prediction-value output {
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  color: var(--deep);
+}
+.prediction-bounds {
+  margin-top: 19px;
+}
+.prediction-bounds .between {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  line-height: 1.45;
+}
+.prediction-bounds .between span {
+  flex: 1 1 165px;
+  color: #54596f;
+}
+.prediction-scale {
+  position: relative;
+  margin: 12px 0 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #eeeef5;
+  height: 5px;
+  border-radius: 8px;
+}
+.prediction-scale span {
+  background: var(--accent);
+  height: 100%;
+  border-radius: inherit;
+}
+.prediction-scale::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.prediction-note {
+  font-size: 12px;
+  margin: 20px 0 0;
+  color: var(--muted);
+}
