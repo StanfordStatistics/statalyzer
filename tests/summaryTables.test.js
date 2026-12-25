@@ -9,7 +9,7 @@ import { sampleTables, summarySelection } from '../src/summaryTables.js'
 
 const data = parseCSV('X,Y,Site,Kind\n1,2,A,red\n3,6,A,blue\n5,10,B,blue\n9,,B,red\n,30,B,red')
 const rows = filterIndices(data, [])
-const individual = { scope: 'all', keys: ['mean', 'proportion'], active: 'mean' }
+const individual = { keys: ['mean', 'proportion'], active: 'mean' }
 function view(x, y, options = {}, indices = rows) {
   return analyzeWorkspace(data, { ...plotFor(data, { x, y }), ...options }, indices)
 }
@@ -30,29 +30,43 @@ test('blank, single and paired views have no selected measures or tests', () => 
     assert.deepEqual(sampleTables(a, rows), [])
     assert.equal(plotGuide(a), null)
     const full = sampleTables(a, rows, true)
-    assert.ok(full.length)
+    assert.equal(full.length > 0, x >= 0 || y >= 0)
     assert.ok(full.every((t) => !t.headers.some((h) => /confidence|p-value|standard error/i.test(h))))
     assert.equal(summarySelection(a).picked, 0)
   }
 })
 
-test('a worksheet summary survives plotting and a named column maps to the matching axis', () => {
-  const start = view(-1, -1, { individual })
-  const before = sampleTables(start, rows)
-  assert.equal(before.length, 2)
-  const c = plotFor(data, { x: 1, y: 0 }, start.c)
-  const plotted = analyzeWorkspace(data, c, rows)
-  assert.deepEqual(sampleTables(plotted, rows), before)
-  const single = view(-1, 1, { individual: { ...individual, scope: 1 } })
-  assert.equal(summarySelection(single).individual.scope, 'axes')
-  assert.deepEqual(sampleTables(single, rows)[0].rows, [['Y', 12]])
-  const cleared = plotFor(data, { x: 0, y: -1 }, { individual: { scope: 'all', keys: [] } })
-  assert.equal(cleared.individual, undefined)
+test('only the current axes have summary actions, even with an old worksheet selection', () => {
+  const stale = { ...individual, scope: 'all' }
+  const start = view(-1, -1, { individual: stale })
+  assert.deepEqual(summarySelection(start).individual.sections, [])
+  assert.deepEqual(sampleTables(start, rows), [])
+  assert.deepEqual(sampleTables(start, rows, true), [])
+  for (const scope of [0, 'all', 'axes']) {
+    const single = view(-1, 1, { individual: { ...individual, scope } })
+    assert.deepEqual(summarySelection(single).individual.columns, [1])
+    assert.deepEqual(sampleTables(single, rows)[0].rows, [['Y', 12]])
+  }
+  const pair = view(1, 0, { individual: stale })
+  assert.deepEqual(
+    sampleTables(pair, rows).map((t) => t.rows),
+    [
+      [
+        ['Y', 12],
+        ['X', 4.5],
+      ],
+    ],
+  )
+  const next = plotFor(data, { x: 2, y: -1 }, pair.c)
+  assert.equal(next.individual, undefined)
+  const replaced = analyzeWorkspace(data, next, rows)
+  assert.deepEqual(summarySelection(replaced).individual.columns, [2])
+  assert.deepEqual(sampleTables(replaced, rows), [])
 })
 
 test('individual means use available values while correlation and R² use complete pairs', () => {
   const a = view(0, 1, {
-    individual: { ...individual, scope: 'axes' },
+    individual,
     statistics: ['correlation', 'rSquared'],
   })
   const [pair, columns] = sampleTables(a, rows)
@@ -75,12 +89,7 @@ test('individual means use available values while correlation and R² use comple
 
 test('categorical group summaries can survive a filter that leaves no complete pairs', () => {
   const indices = [3, 4]
-  const a = view(
-    0,
-    1,
-    { individual: { ...individual, scope: 'axes' }, shape: 3, statistics: ['correlation'] },
-    indices,
-  )
+  const a = view(0, 1, { individual, shape: 3, statistics: ['correlation'] }, indices)
   assert.ok(a.error)
   assert.equal(summarySelection(a).pair, null)
   const [columns] = sampleTables(a, indices)
@@ -110,7 +119,7 @@ test('mixed summaries show the chosen group statistics and differences in either
 test('two-way measures and individual summaries can be selected at the same time', () => {
   const a = view(2, 3, {
     statistics: ['percentX', 'percentY', 'cramersV'],
-    individual: { scope: 'axes', keys: ['proportion'] },
+    individual: { keys: ['proportion'] },
   })
   const [columns, byRow, variables] = sampleTables(a, rows)
   assert.deepEqual(columns.displayHeaders, ['Kind', 'A (%)', 'B (%)'])
@@ -131,8 +140,8 @@ test('notebook entries with a legacy single-axis selection still show the chosen
   assert.deepEqual(sampleTables(a, rows)[0].rows, [['X', 4]])
 })
 
-test('the blank worksheet has just three actions, with no retired statistics in the full table or CSV', () => {
-  const a = view(-1, -1)
+test('mixed axes offer three individual actions, with no retired statistics in the full table or CSV', () => {
+  const a = view(0, 2)
   assert.deepEqual(
     summarySelection(a).individual.sections.flatMap(([, opts]) => opts.map(([, label]) => label)),
     ['Mean and standard deviation', 'Five-number summary', 'Proportion (%)'],
@@ -159,7 +168,7 @@ test('the blank worksheet has just three actions, with no retired statistics in 
     [0, 2],
     [2, 3],
   ]) {
-    const restored = view(x, y, { statistics: removed, individual: { scope: 'all', keys: removed } })
+    const restored = view(x, y, { statistics: removed, individual: { keys: removed } })
     assert.equal(summarySelection(restored).picked, 0)
     assert.deepEqual(sampleTables(restored, rows), [])
     for (const table of sampleTables(restored, rows, true)) {

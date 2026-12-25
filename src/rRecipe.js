@@ -118,8 +118,11 @@ export function rRecipe(recipe) {
   if (distribution || bars) {
     const name = x || y
     map('x', name)
+    map('fill', color)
     if (distribution) {
-      layers.push('geom_histogram(bins = ' + (Number.isInteger(bins) ? bins : 30) + ')')
+      const args = ['bins = ' + (Number.isInteger(bins) ? bins : 30)]
+      if (color) args.push('position = "identity"', 'alpha = 0.55')
+      layers.push(call('geom_histogram', args))
       const measure =
         type === 'Histogram' && !groups && !facets.length && (guide === 'mean' || guide === 'median')
       if (measure || Number.isFinite(reference)) {
@@ -127,15 +130,22 @@ export function rRecipe(recipe) {
         layers.push(call('geom_vline', ['xintercept = ' + value, 'linetype = "dashed"']))
       }
     } else {
-      if (stacked) map('fill', color)
+      const dodge = color && !stacked
       if (type === 'Relative frequency') {
         layers.push(
-          stacked ? 'geom_bar(position = "fill")' : 'geom_bar(aes(y = after_stat(prop), group = 1))',
+          stacked
+            ? 'geom_bar(position = "fill")'
+            : dodge
+              ? call('geom_bar', [
+                  'aes(y = after_stat(prop), group = ' + column(color) + ')',
+                  'position = "dodge"',
+                ])
+              : 'geom_bar(aes(y = after_stat(prop), group = 1))',
         )
         layers.push(
           call('scale_y_continuous', ['name = "Percent"', 'labels = function(p) paste0(100 * p, "%")']),
         )
-      } else layers.push('geom_bar()')
+      } else layers.push(dodge ? 'geom_bar(position = "dodge")' : 'geom_bar()')
     }
     if (!x) layers.push('coord_flip()')
   } else if (grouped) {

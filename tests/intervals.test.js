@@ -67,14 +67,14 @@ test('a difference follows the selected groups and reverses both bounds', () => 
   near(intervalTable(reversed, target).rows[0], [-expected[0], -expected[2], -expected[1]])
 })
 
-test('all-variable selection uses available observations and follows the variable through filters and renames', () => {
-  const choice = { individual: { scope: 'all', keys: mean } }
-  const a = worksheet(columns, -1, -1, choice)
+test('individual axis selection uses available observations and follows the variable through filters and renames', () => {
+  const choice = { individual: { keys: mean } }
+  const a = worksheet(columns, 0, 1, choice)
   const { target, output } = selected(a, 'mean', 1)
   assert.equal(output.rows[0][0], 10.6)
   const edited = structuredClone(columns)
   edited.columns[1].name = 'After'
-  const next = worksheet(edited, -1, -1, choice, [3, 2, 0, 1])
+  const next = worksheet(edited, 0, 1, choice, [3, 2, 0, 1])
   const again = selected(next, 'mean', 1)
   assert.equal(sameEstimate(again.target, target), true)
   const filtered = intervalTable(next, target)
@@ -120,7 +120,7 @@ test('a click covers each observed categorical combination once, including insuf
 
 test('a proportion click uses the actual event, including zero successes in another group', () => {
   const data = parseCSV('Event,Site\nno,A\nyes,A\nno,A\nno,A\nno,B\nno,B\n,A')
-  const a = worksheet(data, 0, -1, { individual: { scope: 'axes', keys: ['proportion'] }, shape: 1 })
+  const a = worksheet(data, 0, -1, { individual: { keys: ['proportion'] }, color: 1 })
   const { target, output } = selected(a, 'proportion', 1)
   assert.equal(target.outcome, 'yes')
   assert.equal(output.method, 'Wilson score')

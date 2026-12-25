@@ -13,34 +13,30 @@ import {
 
 // The axis pair and the individual columns are separate questions. Changing
 // one checklist does not replace the answers from the other.
-export function individualSelection(a, choice = a.c.individual) {
-  const axes = Object.values(axesOf(a.c)).filter((i) => i >= 0)
-  const scope =
-    axes.length === 1 && axes[0] === choice?.scope
-      ? 'axes'
-      : (choice?.scope ?? (axes.length ? 'axes' : 'all'))
-  const columns = scope === 'all' ? a.data.columns.map((_, i) => i) : scope === 'axes' ? axes : [scope]
+function individualSelection(a) {
+  const columns = Object.values(axesOf(a.c)).filter((i) => i >= 0)
   const types = new Set(columns.map((i) => a.data.columns[i]?.type))
   const sections = []
   if (types.has('number')) sections.push(['Quantitative', quantitativeOptions])
   if (types.has('category')) sections.push(['Categorical', categoricalOptions])
   const labels = measureLabels(sections)
   // Single-axis selections can also be stored in c.statistics.
-  const saved = choice ?? (a.method === 'explore' && a.r ? selection(a) : null)
+  const saved = a.c.individual ?? (a.method === 'explore' && a.r ? selection(a) : null)
   const keys = (saved?.keys ?? []).filter((key) => labels.has(key))
   const active = keys.includes(saved?.active) ? saved.active : keys.at(-1)
-  return { scope, columns, keys, sections, labels, active }
+  return { columns, keys, sections, labels, active }
 }
 
 export function summarySelection(a) {
   const individual = individualSelection(a)
-  const pair = a.c.x >= 0 && a.r && a.method !== 'explore' ? selection(a) : null
+  const pair = individual.columns.length === 2 && a.r && a.method !== 'explore' ? selection(a) : null
   const picked = individual.keys.length + (pair?.keys.length ?? 0)
   return { individual, pair, picked }
 }
 
 export function sampleTables(a, indices, full = false, proportions = a.c.proportions) {
   const { individual, pair } = summarySelection(a)
+  if (!individual.columns.length) return []
   const tables = []
   if (pair) {
     const keys = full ? [...pair.labels.keys()] : pair.keys

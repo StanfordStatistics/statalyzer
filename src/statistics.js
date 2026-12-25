@@ -178,8 +178,7 @@ export function selectedEvent(a) {
 export function plotGuide(a) {
   if (!a.r) return null
   if (a.method === 'explore' && a.c.individual) {
-    const { scope, active } = a.c.individual
-    if (typeof scope === 'number' && scope !== a.c.y) return null
+    const { active } = a.c.individual
     if (a.numeric && summaryLayers(a.c.individual.keys)) return null
     if (a.numeric) return ['mean', 'median'].includes(active) ? active : null
     return active === 'proportion' ? { event: selectedEvent(a) } : null

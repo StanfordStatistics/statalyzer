@@ -80,7 +80,7 @@ function vectorName(trace, key, title, mappings) {
   if (key !== 'x' && key !== 'y') return key
   if (trace.type === 'bar') {
     const horizontal = trace.orientation === 'h'
-    const histogram = !trace.base
+    const histogram = title !== 'Bar chart' && title !== 'Relative frequency'
     if (key === (horizontal ? 'y' : 'x')) return histogram ? 'bin centers' : 'category positions'
     if (title?.endsWith('distribution')) return 'repetitions'
     return title === 'Relative frequency' ? 'percentages' : 'counts'

@@ -23,9 +23,9 @@ const choices = [
   ['meanSd', 'Mean and standard deviation'],
   ['fiveNumber', 'Five-number summary'],
 ]
-const mean = { scope: 'axes', ...toggleMeasures({ keys: [] }, 'meanSd') }
-const five = { scope: 'axes', ...toggleMeasures({ keys: [] }, 'fiveNumber') }
-const both = { scope: 'axes', ...toggleMeasures(mean, 'fiveNumber') }
+const mean = { ...toggleMeasures({ keys: [] }, 'meanSd') }
+const five = { ...toggleMeasures({ keys: [] }, 'fiveNumber') }
+const both = { ...toggleMeasures(mean, 'fiveNumber') }
 
 function analyze(x, y, options = {}, indices = rows) {
   const c = { ...plotFor(data, { x, y }), ...options }
@@ -55,9 +55,9 @@ function draw(a, type = mapping(data, a.c.axes).plot) {
   return { d, figure, recipe, boxes, bars }
 }
 
-test('the same two quantitative choices are available before plotting, on either axis and by group', () => {
+test('the two quantitative choices require a plotted measurement, on either axis or by group', () => {
+  assert.deepEqual(summarySelection(analyze(-1, -1)).individual.sections, [])
   for (const [x, y] of [
-    [-1, -1],
     [1, -1],
     [-1, 1],
     [0, 1],
@@ -223,14 +223,14 @@ test('individual summaries on a scatterplot use available values for each axis, 
   assert.ok(recipe.summaries.every((layer) => layer.fields))
   assert.match(pythonRecipe(recipe), /mean of Score/)
   assert.match(rRecipe(recipe), /max of Time/)
-  const onlyY = draw(analyze(1, 2, { individual: { ...both, scope: 2 } }))
-  assert.equal(onlyY.boxes.length, 1)
-  assert.equal(onlyY.boxes[0].orientation, 'v')
-  assert.equal(onlyY.bars.length, 1)
-  assert.ok(onlyY.bars[0].error_y)
-  const offAxis = draw(analyze(1, 2, { individual: { ...both, scope: 4 } }))
-  assert.equal(offAxis.boxes.length, 0)
-  assert.equal(offAxis.bars.length, 0)
+  const single = draw(analyze(-1, 2, { individual: both }))
+  assert.equal(single.boxes.length, 1)
+  assert.equal(single.boxes[0].orientation, 'v')
+  assert.equal(single.bars.length, 1)
+  assert.ok(single.bars[0].error_y)
+  const stale = draw(analyze(1, 2, { individual: { ...both, scope: 4 } }))
+  assert.deepEqual(stale.boxes, boxes)
+  assert.deepEqual(stale.bars, bars)
 })
 
 test('facets and colors use the same analysis groups as the table', () => {

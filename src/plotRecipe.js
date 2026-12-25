@@ -66,6 +66,7 @@ function pagePositions(a, d, state) {
   const primary = new Set(d.labels)
   const secondary = new Set(d.cells ? d.rowLabels : d.legend)
   return positions.filter((i) => {
+    if (d.barGroups) return primary.has(d.barCategory.read(a.points[i]))
     const { x, y } = a.points[i]
     if (!primary.has(a.groups.length ? x : y)) return false
     return !secondary.size || a.r.success != null || secondary.has(y)
@@ -78,7 +79,7 @@ export function plotRecipe(a, d, gridState, guide) {
   const { type, horizontal, reference } = d
   const axes = axesOf(c)
   const paired = type === 'Paired values'
-  const stacked = !!d.marks.length && a.groups.length > 0
+  const stacked = !!d.marks.length && !d.barGroups && a.groups.length > 0
   const recipe = {
     type,
     horizontal,
@@ -140,6 +141,9 @@ export function plotRecipe(a, d, gridState, guide) {
   } else if (c.wide) {
     recipe.x = field(a.xName, true, (p) => p.x)
     recipe.y = field(a.yName, false, (p) => p.y)
+  } else if (d.barGroups) {
+    const { column: index, name, read } = d.barCategory
+    recipe[horizontal ? 'y' : 'x'] = index == null ? field(name, true, read) : column(index)
   } else if (stacked) {
     recipe.x = column(axes.x)
     recipe.color =
@@ -152,6 +156,15 @@ export function plotRecipe(a, d, gridState, guide) {
   }
 
   if (reference == null) {
+    if (d.histograms || d.barGroups) {
+      const scale = d.scales.color
+      if (scale.overflow) {
+        // Preserve the full grouping column for statistical layers and use
+        // the displayed legend categories for the actual bars.
+        const labels = new Map(scale.entries.map(({ label, value }) => [value, label]))
+        recipe.color = field(scale.name + ' (color)', true, (p) => labels.get(scale.get(p.i)))
+      } else recipe.color = column(c.color)
+    }
     if (gridState.active) {
       recipe.col = column(gridState.facets.col)
       recipe.row = column(gridState.facets.row)
@@ -178,7 +191,7 @@ export function plotRecipe(a, d, gridState, guide) {
     if (strata) {
       // Keep each key exactly once, even on plots without individual point marks.
       recipe.groups = strata.columns.map(column)
-      if (!stacked && strata.columns.includes(c.color)) recipe.color = column(c.color)
+      if (!recipe.color && strata.columns.includes(c.color)) recipe.color = column(c.color)
       if (strata.columns.includes(c.shape)) recipe.shape = column(c.shape)
       const numericFacet = [recipe.row, recipe.col].some((key) => key && !recipe.groups.includes(key))
       if (type === 'Scatterplot' && c.line) {

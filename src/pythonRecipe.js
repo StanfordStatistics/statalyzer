@@ -294,7 +294,11 @@ export function pythonRecipe(recipe) {
     }
   } else if (method === 'histogram') {
     if (bins) args.nbins = bins
-    if (stacked) args.color = color
+    if (color) {
+      args.color = color
+      if (!stacked) args.barmode = bins || color === (x || y) ? 'overlay' : 'group'
+      if (bins) args.opacity = 0.55
+    }
     if (type === 'Relative frequency') args[stacked ? 'barnorm' : 'histnorm'] = 'percent'
     if (reference != null) guideLine('x', reference)
     if (type === 'Histogram' && !groups && !row && !col && (guide === 'mean' || guide === 'median'))

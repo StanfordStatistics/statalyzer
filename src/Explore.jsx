@@ -12,7 +12,6 @@ import {
 import { Menu, IconButton } from './ui.jsx'
 import { QuickStatistics, quickStatistics } from './QuickStatistics.jsx'
 import { SampleTables } from './SampleTables.jsx'
-import { individualSelection } from './summaryTables.js'
 import {
   checked,
   selectedEvent,
@@ -316,58 +315,15 @@ function GroupStatistics({ a, update, selected, contrast }) {
     </>
   )
 }
-function Variables({ a, selected, change }) {
-  const { scope } = selected
-  const single = a.c.x < 0 && a.c.y >= 0
+function SummarySwitch({ showPair, switchTo }) {
   return (
-    <label className="variable-scope">
-      Summarize
-      <select
-        className="field"
-        aria-label="Variables to summarize"
-        value={scope}
-        onChange={(e) => {
-          const value = e.target.value
-          change(value === 'axes' || value === 'all' ? value : Number(value))
-        }}
-      >
-        <option value="all">All variables</option>
-        {a.c.y >= 0 && <option value="axes">{single ? a.yName : 'Both plotted variables'}</option>}
-        {a.data.columns.map(({ name }, i) =>
-          single && a.c.y === i ? null : (
-            <option key={i} value={i}>
-              {name}
-            </option>
-          ),
-        )}
-      </select>
-    </label>
-  )
-}
-
-function PickerControls({ a, pair, individual, showPair, switchTo, changeScope }) {
-  return (
-    <div className="summary-controls">
-      {pair && (
-        <div className="summary-switch" role="group" aria-label="What to summarize">
-          <button aria-pressed={!showPair} onClick={() => switchTo(false)}>
-            Individual variables
-          </button>
-          <button aria-pressed={showPair} onClick={() => switchTo(true)}>
-            Relationship
-          </button>
-        </div>
-      )}
-      {!showPair && <Variables a={a} selected={individual} change={changeScope} />}
-      <p>
-        {!showPair
-          ? 'Each variable uses its own nonmissing values.'
-          : a.method === 'grouped'
-            ? 'Compare ' + a.yName + ' across categories of ' + a.xName + '.'
-            : a.method === 'counts'
-              ? 'Columns show ' + a.xName + '. Rows show ' + a.yName + '.'
-              : 'Summarize the relationship using rows with both measurements.'}
-      </p>
+    <div className="summary-switch" role="group" aria-label="What to summarize">
+      <button aria-pressed={!showPair} onClick={() => switchTo(false)}>
+        Individual variables
+      </button>
+      <button aria-pressed={showPair} onClick={() => switchTo(true)}>
+        Relationship
+      </button>
     </div>
   )
 }
@@ -418,19 +374,10 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
   const { pair, individual, picked } = selected
   const showPair = !!pair && !a.c.individualFirst
   const picker = showPair ? pair : individual
-  const { scope, keys } = individual
-  function changeScope(scope) {
-    const next = individualSelection(a, { ...individual, scope })
-    update({
-      individual: { scope, keys: next.keys, active: next.active },
-      ...(a.c.interval?.individual && { interval: null }),
-    })
-  }
+  const { keys, columns } = individual
   function toggle(id) {
-    if (!id) return update({ ...toggleStatistic(a), individual: { scope, keys: [] }, interval: null })
-    const diff = showPair
-      ? toggleStatistic(a, id)
-      : { individual: { scope, ...toggleMeasures(individual, id) } }
+    if (!id) return update({ ...toggleStatistic(a), individual: { keys: [] }, interval: null })
+    const diff = showPair ? toggleStatistic(a, id) : { individual: toggleMeasures(individual, id) }
     const target = a.c.interval
     if (target && Boolean(target.individual) === !showPair) {
       const remaining = showPair ? diff.statistics : diff.individual.keys
@@ -467,7 +414,24 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
     )
   }
   const Panel = quickStatistics ? QuickStatistics : StatisticsMenu
-  const controls = { a, pair, individual, showPair, switchTo, changeScope }
+  const separator = { scatter: ' vs. ', counts: ' and ', grouped: ' by ' }
+  const target = showPair
+    ? a.yName + separator[a.method] + a.xName
+    : columns.map((i) => a.data.columns[i].name).join(' and ')
+  const mode = pair && <SummarySwitch {...{ showPair, switchTo }} />
+  const controls = (
+    <div className="summary-controls">
+      {mode}
+      <p>
+        <b>{target}</b>
+        {pair && !showPair && ' · Each variable uses its own nonmissing values.'}
+        {showPair &&
+          a.method === 'counts' &&
+          ' · Columns show ' + a.xName + '. Rows show ' + a.yName + '.'}
+        {showPair && a.method === 'scatter' && ' · Uses rows with both measurements.'}
+      </p>
+    </div>
+  )
   return (
     <Panel
       sections={picker.sections}
@@ -475,7 +439,8 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
       picked={!!picked}
       onToggle={toggle}
       onFull={onFull}
-      controls={quickStatistics ? controls : <PickerControls {...controls} />}
+      target={target}
+      controls={quickStatistics ? mode : controls}
     >
       {picked > 0 &&
         ((open) => (

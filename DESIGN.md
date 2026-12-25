@@ -18,7 +18,7 @@ These observations come from published product guides. The potential difficultie
 
 Dataset tabs run across the top because switching datasets changes both panes. The second row of tabs sits directly above the graph. Each plot asks a question of the same data. For example, duplicate a scatterplot and filter the copy to one species to compare it with the whole sample. A filter icon on the tab identifies the subset. Correcting an error in the table updates both plots.
 
-Importing data adds a dataset with one blank plot. Each dataset remembers its active plot. Tab labels follow the variables until the user assigns a name. Closing a dataset closes all its plots in one undoable step. Switching tabs leaves the undo history alone. The workspace lasts for the current page session.
+The first screen asks students to open a dataset. They can choose a file, paste cells, use a public Google Sheet or open Palmer Penguins. Each choice adds a dataset with one blank plot. Each dataset remembers its active plot. Tab labels follow the variables until the user assigns a name. Closing a dataset closes all its plots in one undoable step. Switching tabs leaves the undo history alone. The workspace lasts for the current page session.
 
 The sample and imported tables open beside a blank plot. Each header shows a name, type icon and miniature distribution. Badges identify the axes and facets in use. Clicking the name edits it in place. Clicking the icon switches between categorical and quantitative. Conversion checks the entire column, including filtered rows. A nonnumeric entry leaves the column unchanged and the error points to the problem row. The arrow menu contains only sorting options.
 
@@ -32,15 +32,15 @@ Short examples let students see the relationship between a column and its role. 
 
 ## Proposal for simpler Statistics
 
-The current checklist makes a student who has already plotted bill length by species open **Statistics**, choose a measure and close the panel. To switch to the overall bill length they also have to find **Individual variables** and choose a column. A student can know which mean they want and still be unsure what those two modes mean.
+The plot defines the variables in both versions of Statistics. Students assign the first axis before they see summary choices. A heading names the plotted variable or pair. With two axes, a switch distinguishes describing each variable individually from describing their relationship. To ask about another column, change an axis or create a second plot.
 
-In the [working preview](dist/Statalyzer-preview.html), the plot supplies the starting question. A single selector labeled **Statistics for** names the variables. It reads **Bill length (mm) by Species** for the grouped plot. The student can change it to **Bill length (mm)** for the overall mean or **Species** for the share in each category. The plot stays in place. Grouped results and a separate summary can coexist.
+The regular interface uses a checklist. In the [working preview](https://stanfordstatistics.github.io/statalyzer/?stats=quick), buttons show the available statistics directly. With bill length by species, **Mean & SD** gives a result for each species. Switch to **Individual variables** and choose **Mean & SD** again for the overall bill length. Both results can remain visible.
 
-![The Statistics for selector names Bill length by Species. The selected Mean and SD button adds group means and standard deviations.](docs/statistics-preview.jpg)
+![The Relationship view names the plotted pair. Mean and SD adds the mean and standard deviation for each species.](docs/statistics-preview.jpg)
 
 | What the student sees | Available immediately | What follows |
 | --- | --- | --- |
-| Blank plot | Choose one column or leave **All variables** selected | Each action applies to the compatible columns. |
+| Blank plot | Drop a variable on X or Y | The first chart reveals Statistics. |
 | Bill length | **Mean & SD** and **Five-number summary** | Click a mean to estimate it. Each button toggles its own marks and columns. |
 | Species | **Proportion (%)** | Each category gets one percentage. Click a percentage for an interval. |
 | Bill length by Species | **Mean & SD** and **Five-number summary** | The same choices now apply within species. Compare means or medians beneath the resulting table. |
@@ -53,7 +53,7 @@ The main risk is that students may accept a default denominator without noticing
 
 ## Two questions for the sample
 
-**What does each variable look like?** Open **Statistics** below the blank plot and choose **All variables** or one named column. With two axes, **Individual variables** also offers **Both plotted variables**. Each column uses its own nonmissing observations. A categorical variable has one choice, **Proportion (%)**.
+**What does each variable look like?** Open **Statistics** below a plot. One axis gives the choices for that variable. With two axes, choose **Individual variables** to summarize the plotted columns separately. Each column uses its own nonmissing observations. A categorical variable has one choice, **Proportion (%)**.
 
 For measurements, offer two independent choices. **Mean and standard deviation** pairs a mean marker with a bar extending one sample SD in each direction. **Five-number summary** adds a box whose edges are the quartiles, whose center line marks the median and whose whiskers reach the observed minimum and maximum. A student can match all five values to the table, including an extreme observation. Choosing both reveals how the two descriptions respond to skew or an outlier.
 
@@ -69,7 +69,7 @@ Keep observations visible. On a histogram or scatterplot, give each selected var
 
 For example, with Species on X and Island on Y, 44 Adelie penguins were recorded on Biscoe. **Within Species** divides 44 by the 152 Adelie penguins (28.9%). **Within Island** divides the same 44 by the 168 penguins on Biscoe (26.2%). Naming the denominator helps students choose the percentage that answers their question.
 
-Each plot’s summary shows the requested quantities. Edits and filters update the values. Changing an axis resets the relationship choices and keeps summaries requested for all variables or a specific column.
+Each plot’s summary shows the requested quantities. Edits and filters update the values. Changing an axis clears the selections and intervals on that plot. Duplicating a plot before changing its axes keeps the original analysis available.
 
 ### Comparing two percentages
 
@@ -118,9 +118,13 @@ Drop a new header on an occupied edge to replace its variable. Drag an assigned 
 
 ### Show more variables in a plot
 
-The first drag offers only X and Y. Once an axis has a variable, three boxes appear in the center on subsequent drags. **Color** supports a palette for categories or a gradient for numbers. **Size** scales symbol area between a visible minimum and maximum for quantitative values. **Shape** assigns distinct symbols to categories. The boxes label the column types they accept. Hovering previews the marks and releasing commits one undoable change. Keyboard shortcuts during a drag are C, S and H respectively.
+The first drag offers only X and Y. Subsequent drags preview the roles that make sense for the current chart. A histogram or bar chart offers **Color** for a categorical column. One bar represents several observations, so assigning an individual point’s size or shape would change the chart’s meaning. A student who wants to see those individual values can switch a histogram to a dot plot.
 
-In histograms, bar charts and heatmaps, symbols sit inside their bin, bar segment or cell. Position within that group is for packing. A tooltip shows the original values and clicking selects the row. Missing style values remain visible. With more than eight colors or six shapes, the most frequent categories get distinct symbols and the remaining levels share an explicitly labeled key. All panels use the same mapping. Removing the last axis clears the styles and facets together.
+Colored histograms overlay translucent bars with common bin boundaries, even across panels. Colored bar charts place each color side by side at the corresponding category. If two categorical axes and a third color are present, the ticks show combinations of the two axes. Relative frequencies use each color’s total within its panel. Empty groups keep their places, so a missing combination never shifts a neighboring bar.
+
+On point plots, **Color** supports a palette for categories or a gradient for numbers. **Size** scales symbol area between a visible minimum and maximum for quantitative values. **Shape** assigns distinct symbols to categories. The boxes label the column types they accept. Hovering previews the marks and releasing commits one undoable change. Keyboard shortcuts during a drag are C, S and H respectively.
+
+A styled heatmap packs observations into their cells. Missing style values remain visible. With more than eight colors or six shapes, the most frequent categories get distinct symbols and remaining levels share an explicitly labeled key. All panels use the same mapping. Changing chart type clears incompatible styles. Removing the last axis clears all styles and facets.
 
 ### Compare panels
 
@@ -147,7 +151,7 @@ The leading columns identify the groups. Each two-way table calculates percentag
 
 ### Try it with the penguins
 
-1. Before plotting, choose **All variables** and **Proportion (%)**. Check that the percentages for each variable add up to about 100%. Clear the summary.
+1. Choose **Palmer Penguins**, drag **Species** to X and choose **Proportion (%)** under **Statistics**. Check that the percentages add up to about 100%. Open a new plot.
 2. Drag **Body mass (g)** to the left edge and **Sex** to the bottom. Choose **Mean and standard deviation** for body mass by sex.
 3. Select **Compare means**. The male − female difference is about 683 g. This comparison combines three species and cannot establish a causal effect.
 4. Drag **Species** to the top edge. Does the gap look larger or smaller than 683 g in each species? Use **Undo** to return to the combined sample.

@@ -17,7 +17,7 @@ import {
 const scores = parseCSV('Section,Hours,Score,Site\nA,1,10,S\nA,2,20,T\nB,3,30,S\nB,4,40,T', 'Scores')
 const sectionA = { index: 0, op: 'eq', value: 'A' }
 const means = {
-  individual: { scope: 2, keys: ['mean', 'sd'] },
+  individual: { keys: ['mean', 'sd'] },
   interval: { key: 'mean', individual: true, variable: 2 },
   confidence: 0.9,
 }
@@ -31,6 +31,18 @@ function analyze(h) {
   const { c, filters } = active(h)
   return analyzeWorkspace(data, c, filterIndices(data, filters))
 }
+
+test('a new session starts empty until a dataset is chosen', () => {
+  const empty = initialWorkspace()
+  assert.deepEqual(empty.now.datasets, [])
+  assert.equal(dataset(empty), undefined)
+  assert.equal(empty.past.length, 0)
+  const loaded = apply(empty, 'import', { data: scores })
+  assert.equal(dataset(loaded).plots.length, 1)
+  assert.deepEqual(active(loaded).c.axes, { x: -1, y: -1 })
+  assert.deepEqual(apply(loaded, 'undo').now, empty.now)
+  assert.deepEqual(apply(apply(loaded, 'undo'), 'redo').now, loaded.now)
+})
 
 test('import adds a dataset and each dataset remembers its own active plot', () => {
   let h = plot(initialWorkspace(scores), 2, -1, means)
@@ -84,7 +96,7 @@ test('a duplicate starts with the same filters, facets and interval, then change
   assert.equal(active(h).c.color, -1)
 })
 
-test('the Statistics controls remember the target per plot without an extra undo step', () => {
+test('the Statistics controls remember the relationship or individual view per plot without an extra undo step', () => {
   let h = plot(initialWorkspace(scores), 1, 2, means)
   const first = active(h).id
   const past = h.past
@@ -95,7 +107,8 @@ test('the Statistics controls remember the target per plot without an extra undo
   assert.equal(active(h).c.individualFirst, false)
   h = apply(h, 'selectPlot', { id: first })
   assert.equal(active(h).c.individualFirst, true)
-  assert.equal(active(h).c.individual.scope, 2)
+  assert.deepEqual(active(h).c.individual.keys, ['mean', 'sd'])
+  assert.deepEqual(active(h).c.axes, { x: 1, y: 2 })
 })
 
 test('edits recalculate every plot on the same table and leave other imports alone', () => {
@@ -130,8 +143,7 @@ test('labels follow column names until a tab gets a custom name', () => {
   h = apply(h, 'renamePlot', { name: '' })
   assert.deepEqual(plotNames(dataset(h)), ['Points by Section', 'Points by Section (2)'])
   h = apply(h, 'newPlot')
-  h = apply(h, 'update', { diff: { individual: { scope: 'all', keys: ['proportion'] } } })
-  assert.equal(plotNames(dataset(h)).at(-1), 'Summary · All variables')
+  assert.equal(plotNames(dataset(h)).at(-1), 'Plot 3')
   h = apply(h, 'renameDataset', { name: '  Final  ' })
   assert.equal(dataset(h).data.name, 'Final')
   assert.equal(dataset(h).plots.length, 3)
@@ -166,7 +178,7 @@ test('deleting a column updates every affected axis, mapping, filter and interva
     assert.deepEqual(c.facets, { row: -1, col: 2 })
     assert.deepEqual([c.color, c.shape, c.size], [-1, 2, 1])
   }
-  assert.equal(second.c.exploration.individual.scope, 1)
+  assert.deepEqual(second.c.exploration.individual, means.individual)
   assert.equal(second.c.exploration.interval.variable, 1)
   assert.deepEqual(second.filters, [{ index: 2, op: 'eq', value: 'T' }])
   assert.deepEqual(apply(h, 'undo').now, before)
@@ -175,7 +187,12 @@ test('deleting a column updates every affected axis, mapping, filter and interva
 test('changing a type updates hidden plots and clears only incompatible settings', () => {
   let h = plot(initialWorkspace(scores), 1, 2, { statistics: ['correlation'] })
   h = apply(h, 'filter', { filters: [sectionA, { index: 2, op: 'gt', value: '20' }] })
-  h = plot(apply(h, 'newPlot'), 1, -1, { ...means, size: 2 })
+  h = plot(apply(h, 'newPlot'), 1, -1, {
+    ...means,
+    interval: { ...means.interval, variable: 1 },
+    plot: 'Dot plot',
+    size: 2,
+  })
   h = plot(apply(h, 'newPlot'), 0, -1, { statistics: ['proportion'] })
   const third = active(h)
   h = apply(h, 'edit', { data: toggleColumnType(scores, 2) })
@@ -184,8 +201,8 @@ test('changing a type updates hidden plots and clears only incompatible settings
   assert.equal(first.c.statistics, undefined)
   assert.deepEqual(first.filters, [sectionA])
   assert.equal(second.c.size, -1)
-  assert.equal(second.c.interval, null)
-  assert.equal(second.c.individual, undefined)
+  assert.equal(second.c.interval.variable, 1)
+  assert.deepEqual(second.c.individual, means.individual)
   assert.deepEqual(active(h), third)
 })
 

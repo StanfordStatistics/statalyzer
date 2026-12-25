@@ -364,22 +364,11 @@
 .summary-switch button:hover {
   color: var(--deep);
 }
-.variable-scope {
-  display: flex;
-  align-items: center;
-  color: #575b70;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  font-size: 13px;
-}
-.variable-scope .field {
-  min-width: 0;
-  width: auto;
-  max-width: 240px;
-  font-size: 13px;
-  padding: 5px 8px;
-  min-height: 32px;
+.summary-controls b,
+.quick-target {
+  color: var(--deep);
+  font-weight: 590;
+  overflow-wrap: anywhere;
 }
 .sample-tables {
   display: grid;
@@ -397,15 +386,11 @@
   .summary-switch button {
     padding-inline: 7px;
   }
-  .variable-scope .field {
-    max-width: 52cqw;
-  }
 }
 
 .percentage-basis,
 .quick-heading,
 .quick-heading h2,
-.quick-target,
 .quick-actions {
   display: flex;
   align-items: center;
@@ -415,8 +400,7 @@
   color: #565b71;
   flex-wrap: wrap;
 }
-.percentage-basis select,
-.quick-target select {
+.percentage-basis select {
   max-width: 100%;
   field-sizing: content;
   background: #f5f3ff;
@@ -429,8 +413,7 @@
   min-height: 28px;
   text-overflow: ellipsis;
 }
-.percentage-basis select:hover,
-.quick-target select:hover {
+.percentage-basis select:hover {
   border-color: #c9bcff;
 }
 .quick-stats {
@@ -450,21 +433,8 @@
   font-size: 17px;
 }
 .quick-target {
-  position: relative;
-  max-width: 100%;
-  min-width: 0;
-  flex: 0 1 auto;
-}
-.quick-target select {
-  appearance: none;
   font-size: 13px;
-  padding: 5px 25px 5px 9px;
-}
-.quick-target svg {
-  position: absolute;
-  right: 6px;
-  pointer-events: none;
-  color: var(--deep);
+  margin-right: 4px;
 }
 .quick-heading .link {
   margin-left: auto;

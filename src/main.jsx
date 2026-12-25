@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useReducer } from 'react'
 import { createRoot } from 'react-dom/client'
-import { LuUndo2, LuRedo2, LuHelpCircle, LuX, LuCalculator, LuTable2, LuUpload } from 'react-icons/lu'
+import { LuUndo2, LuRedo2, LuHelpCircle, LuX, LuCalculator } from 'react-icons/lu'
 import { Modal, IconButton } from './ui.jsx'
 import { Workspace, Filters } from './Workspace.jsx'
 import { ImportDialog } from './DataView.jsx'
@@ -14,19 +14,23 @@ import { DatasetTabs } from './WorkspaceTabs.jsx'
 import './styles.css'
 import './workspace.css'
 
-const sample = parseCSV(penguins, 'Palmer Penguins')
-sample.sample = true
-const names = [
-  'Species',
-  'Island',
-  'Bill length (mm)',
-  'Bill depth (mm)',
-  'Flipper length (mm)',
-  'Body mass (g)',
-  'Sex',
-  'Year',
-]
-sample.columns.forEach((col, i) => (col.name = names[i]))
+// Keep the CSV in the offline bundle, but only parse it when someone chooses it.
+function loadPenguins() {
+  const sample = parseCSV(penguins, 'Palmer Penguins')
+  sample.sample = true
+  const names = [
+    'Species',
+    'Island',
+    'Bill length (mm)',
+    'Bill depth (mm)',
+    'Flipper length (mm)',
+    'Body mass (g)',
+    'Sex',
+    'Year',
+  ]
+  sample.columns.forEach((col, i) => (col.name = names[i]))
+  return sample
+}
 
 function Header({ open, history, dispatch, notify }) {
   return (
@@ -65,30 +69,14 @@ function Header({ open, history, dispatch, notify }) {
   )
 }
 
-function EmptyWorkspace({ open, dispatch }) {
-  return (
-    <main className="empty-workspace">
-      <LuTable2 />
-      <h1>Open a dataset</h1>
-      <p>Import a CSV, paste a table or link a public Google Sheet.</p>
-      <div className="row">
-        <button className="btn primary" onClick={() => open('import')}>
-          <LuUpload />
-          Import data
-        </button>
-        <button className="btn" onClick={() => dispatch({ type: 'import', data: sample })}>
-          Use sample data
-        </button>
-      </div>
-    </main>
-  )
-}
 function Help({ close }) {
   return (
     <Modal className="help" title="Working with Statalyzer" onClose={close}>
       <h3>Datasets and plots</h3>
       <p>
-        <b>Import data</b> opens another dataset at the top. <b>New plot</b> adds a blank plot to the
+        Open a file, paste data, link a public Google Sheet, or choose <b>Palmer Penguins</b> to try the
+        sample.
+        <b> Import data</b> opens another dataset at the top. <b>New plot</b> adds a blank plot to the
         current dataset. Edits to the table apply to every plot for that dataset. Each plot keeps its own
         filters, statistics and intervals.
       </p>
@@ -102,11 +90,11 @@ function Help({ close }) {
         Drag a header to the bottom for X or the left for Y. Once you have an axis, drag another header
         to the top for column facets or to the right for row facets. Gray panels preview the layout.
       </p>
-      <h3>Show more about each observation</h3>
+      <h3>Color and point styles</h3>
       <p>
-        Drop a header onto <b>Color</b>, <b>Size</b> or <b>Shape</b> in the middle of the plot. Color
-        accepts any column. Size uses numbers and shape uses categories. Hover to preview, then release
-        to apply. On a histogram, each symbol belongs to the bin containing its value.
+        On a histogram or bar chart, drag a categorical column to <b>Color</b>. Histograms overlap using
+        the same bins. Bar charts show groups side by side. On a point plot, <b>Color</b> accepts any
+        column, <b>Size</b> uses numbers and <b>Shape</b> uses categories.
       </p>
       <p>
         Panels share scales. Categorical facets, color and shape split the analysis into one group for
@@ -133,20 +121,18 @@ function Help({ close }) {
       </p>
       <h3>Choose sample statistics</h3>
       <p>
+        Drag a column to an axis to see statistics for that plot.{' '}
         {quickStatistics ? (
-          <>
-            Below the plot, choose a name next to <b>Statistics for</b>. Click a statistic to add it,
-            then click it again to remove it.{' '}
-          </>
+          <>Below the plot, click a statistic to add it, then click it again to remove it. </>
         ) : (
           <>
             Open <b>Statistics</b> below the plot. Check the quantities you want and choose <b>Done</b>
             .{' '}
           </>
         )}
-        Even with empty axes, you can summarize <b>All variables</b> or choose one by name. Each variable
-        uses its own nonmissing values. For a categorical variable, choose <b>Proportion (%)</b> to see
-        the percentage in each category. Use <b>Clear all</b> to remove your selections.
+        Each variable uses its own nonmissing values. For a categorical variable, choose{' '}
+        <b>Proportion (%)</b> to see the percentage in each category. Use <b>Clear all</b> to remove your
+        selections.
       </p>
       <p>
         For a quantitative variable,{' '}
@@ -157,15 +143,8 @@ function Help({ close }) {
       </p>
       <h3>Explore a relationship</h3>
       <p>
-        Drag a variable to each axis.{' '}
-        {quickStatistics ? (
-          <>Choose the pair of names for their relationship or one name for a separate summary. </>
-        ) : (
-          <>
-            Switch between <b>Individual variables</b> and <b>Relationship</b> to keep both summaries in
-            view.{' '}
-          </>
-        )}
+        Drag a variable to each axis. Switch between <b>Individual variables</b> and <b>Relationship</b>
+        to summarize the two plotted variables separately or together. You can keep both results in view.{' '}
         Relationship measures use rows with both values.
       </p>
       <p>
@@ -228,7 +207,7 @@ function Help({ close }) {
 }
 
 function App() {
-  const [history, send] = useReducer(workspaceReducer, sample, initialWorkspace)
+  const [history, send] = useReducer(workspaceReducer, undefined, initialWorkspace)
   const dataset = currentDataset(history.now)
   const plot = currentAnalysis(dataset)
   const data = dataset?.data
@@ -289,6 +268,15 @@ function App() {
     dispatch({ type: 'filter', filters })
     close()
   }
+  const importProps = {
+    file,
+    loadPenguins,
+    onImport(data) {
+      dispatch({ type: 'import', data })
+      close()
+    },
+    onClose: close,
+  }
   function edit(next, removed) {
     if (removed == null) {
       const index = data.columns.findIndex((col, i) => col.type !== next.columns[i].type)
@@ -308,7 +296,7 @@ function App() {
         e.preventDefault()
         if (e.dataTransfer.files.length) {
           setFile(e.dataTransfer.files[0])
-          open('import')
+          if (dataset) open('import')
         }
       }}
     >
@@ -328,19 +316,10 @@ function App() {
             update={(diff) => dispatch({ type: 'update', diff })}
           />
         ) : (
-          <EmptyWorkspace {...{ open, dispatch }} />
+          <ImportDialog {...importProps} inline />
         )}
       </div>
-      {dialog === 'import' && (
-        <ImportDialog
-          {...{ file, sample }}
-          onImport={(data) => {
-            dispatch({ type: 'import', data })
-            close()
-          }}
-          onClose={close}
-        />
-      )}
+      {dataset && dialog === 'import' && <ImportDialog {...importProps} />}
       {dialog === 'filters' && (
         <Filters data={data} initial={filters} onClose={close} apply={onFilter} />
       )}

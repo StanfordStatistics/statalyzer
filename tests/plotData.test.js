@@ -18,7 +18,7 @@ const kept = filterIndices(data, [{ index: 0, op: 'gt', value: 0 }])
 const facets = { row: -1, col: 4 }
 
 function plots(x, y, type, method) {
-  const c = plotFor(data, { x, y }, { facets, color: 2 })
+  const c = plotFor(data, { x, y }, { facets, color: type === 'Scatterplot' ? 2 : -1 })
   const config = method ? studyFor(data, c, method) : c
   const a = analyze(data, { ...config, bins: 3, line: true, band: true }, kept)
   assert.ifError(a.error)

@@ -26,13 +26,50 @@ function splitRows(strata, points) {
   return [...groups.keys()].sort((a, b) => a - b).map((index) => groups.get(index))
 }
 
+// Keep empty groups so each color occupies the same position in every facet.
+function byColor(points, scale) {
+  const groups = new Map(scale.entries.map((entry) => [entry.value, { ...entry, rows: [] }]))
+  for (const p of points) groups.get(scale.get(p.i)).rows.push(p)
+  return [...groups.values()]
+}
+
+// Color takes the series position in a grouped chart. If there are two
+// categorical axes, keep both visible even when color is a third variable.
+function barCategory(a) {
+  const { c, xName, yName } = a
+  if (!a.groups.length || c.color === c.x) return { column: c.y, name: yName, read: (p) => p.y }
+  if (c.color === c.y) return { column: c.x, name: xName, read: (p) => p.x }
+  const part = (s) => String(s).replaceAll('·', '··')
+  return { name: xName + ' · ' + yName, read: (p) => part(p.x) + ' · ' + part(p.y) }
+}
+
+function groupedBars(a, opts, pooled) {
+  const { type, points, scales } = opts
+  const category = pooled?.barCategory ?? barCategory(a)
+  opts.barCategory = category
+  opts.xName = category.name
+  opts.yName = type === 'Bar chart' ? 'Count' : 'Percent'
+  opts.labels = pooled?.labels ?? frequencies(points.map(category.read)).map(([label]) => label)
+  opts.barGroups = byColor(points, scales.color).map(({ label, value, rows }, j) => {
+    const counts = new Map(frequencies(rows.map(category.read)))
+    const marks = opts.labels.slice(0, 20).map((name, i) => {
+      const n = counts.get(name) ?? 0
+      const height = type === 'Bar chart' ? n : rows.length ? (100 * n) / rows.length : 0
+      return { i, j, label: name, n, height }
+    })
+    return { label, value, marks }
+  })
+  opts.marks = opts.barGroups.flatMap((group) => group.marks)
+  opts.y = [0, ...opts.marks.map((m) => m.height)]
+}
+
 function preparePlot(a, type, pooled, indices) {
   const { c, r, xName, yName } = a
   const subset = (values) => (indices && values ? indices.map((i) => values[i]) : values)
   const points = subset(a.points),
     x = subset(a.x),
     y = subset(a.y)
-  const scales = pooled?.scales ?? scalesFor(a)
+  const scales = pooled?.scales ?? scalesFor(a, type)
   const opts = {
     type,
     points,
@@ -100,6 +137,8 @@ function preparePlot(a, type, pooled, indices) {
       return opts.rowLabels.map((outcome, j) => ({ i, j, n: counts.get(outcome) ?? 0, total }))
     })
     opts.maxCount = pooled?.maxCount ?? Math.max(1, ...opts.cells.map((cell) => cell.n))
+  } else if (scales.color && ['Bar chart', 'Relative frequency'].includes(type)) {
+    groupedBars(a, opts, pooled)
   } else if (['Bar chart', 'Relative frequency'].includes(type)) {
     opts.labels =
       pooled?.labels ?? (a.groups.length ? (r.groups ?? a.groups) : frequencies(y).map((v) => v[0]))
@@ -162,7 +201,18 @@ function preparePlot(a, type, pooled, indices) {
     )
     opts.binWidth = (domain[1] - domain[0]) / opts.bins.length || 1
     opts.reference = simulated ? r.estimate : undefined
-    opts.y = [0, ...opts.bins.map((b) => b.n)]
+    if (scales.color && !simulated) {
+      opts.histograms = byColor(points, scales.color).map(({ label, value, rows }) => ({
+        label,
+        value,
+        bins: buckets(
+          rows.map((p) => (type === 'Differences' ? p.y - p.x : p.y)),
+          opts.bins.length,
+          domain,
+        ),
+      }))
+    }
+    opts.y = [0, ...(opts.histograms ?? [opts]).flatMap(({ bins }) => bins.map((b) => b.n))]
     opts.x = [opts.bins[0].lo, opts.bins.at(-1).hi]
     if (simulated) opts.x.push(r.estimate)
   } else if (type === 'Paired values') {

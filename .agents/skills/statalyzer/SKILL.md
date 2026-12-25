@@ -20,6 +20,8 @@ Consult [README.md](../../../README.md) for the current workflows and [DESIGN.md
 
 Use Node 24 and `npm ci` in a clean checkout. Run `npm test` and `npm run build`. The build replaces `dist/`, so keep user exports elsewhere. Use `npm run preview` to test the generated site.
 
-A useful smoke test is to drag Species to X and Bill length (mm) to Y, select the mean and standard deviation, and click the Adelie mean for an interval. Duplicate the plot, filter the copy, and return to the original. The original should still contain all three species and its interval.
+Start with an empty workspace and choose Palmer Penguins. Check that Statistics appears only after assigning an axis and offers summaries of the plotted variables. Drag Species to X and Bill length (mm) to Y, select the mean and standard deviation, and click the Adelie mean for an interval. Duplicate the plot, filter the copy, and return to the original. The original should still contain all three species and its interval.
+
+In another plot, put Bill length (mm) on X and Species on Color. Check that the histograms overlap with shared bin boundaries. Replace X with Island to check grouped bars. Both charts should offer only categorical Color in the center. Switch a histogram to a dot plot to check Size and Shape.
 
 For a requested release, check [the Pages workflow](../../../.github/workflows/pages.yml). It builds from the lockfile on `main` and uploads only the clean `dist/` output. Preserve relative asset paths for the project subdirectory and portable HTML. Verify the deployment for the intended commit and open both the site and the preview.

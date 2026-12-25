@@ -1,7 +1,6 @@
 import { axesOf } from './axes.js'
 import { facetsOf, previewSource } from './facets.js'
 import { facetPlotData } from './plotData.js'
-import { channels } from './encodings.js'
 import { marginalTraces, panelTraces } from './plotlyTraces.js'
 import { color, escapeText } from './plotlyTheme.js'
 
@@ -113,7 +112,7 @@ function mappings(a, d) {
   const roles = { ...axesOf(c) }
   if (d.reference == null) {
     Object.assign(roles, facetsOf(c))
-    for (const role of channels) roles[role] = c[role]
+    for (const role of Object.keys(d.scales)) roles[role] = c[role]
   }
   return Object.fromEntries(
     Object.entries(roles)
@@ -206,7 +205,13 @@ export function plotlyFigure({ a, d, width, height, gridState, guide, focusRow, 
     paper_bgcolor: 'white',
     font: { family: font, size: 12, color: ink },
     showlegend: false,
-    ...(d.marks.length > 0 && { barmode: 'overlay' }),
+    ...((d.marks.length || d.histograms) && { barmode: 'overlay' }),
+    ...(d.barGroups &&
+      d.barCategory.column !== a.c.color && {
+        barmode: 'group',
+        bargap: 0.2,
+        bargroupgap: 0.06,
+      }),
     annotations: [],
     shapes: [],
   }

@@ -5,6 +5,7 @@ import { analyze, analyzeWorkspace, filterIndices } from '../src/analysis.js'
 import { plotFor, studyFor } from '../src/axes.js'
 import { facetPage, partition } from '../src/facets.js'
 import { plotData } from '../src/plotData.js'
+import { plotCode } from '../src/plotCode.js'
 import { plotRecipe } from '../src/plotRecipe.js'
 import { pythonRecipe } from '../src/pythonRecipe.js'
 import { rRecipe } from '../src/rRecipe.js'
@@ -92,7 +93,13 @@ test('categorical facets, color and shape fit a line per observed combination', 
 })
 
 test('histograms retain the grouping keys, explicit missing labels, and grouped medians', () => {
-  const { script, frame, recipe } = splitPlot(-1, 1, 'Histogram', { color: 2, shape: 3 }, 'median')
+  const { script, frame, recipe } = splitPlot(
+    -1,
+    1,
+    'Histogram',
+    { color: 2, facets: { row: -1, col: 3 } },
+    'median',
+  )
   assert.deepEqual(
     frame.columns.map(({ name }) => name),
     ['Y', 'Region', 'Symbol'],
@@ -101,7 +108,7 @@ test('histograms retain the grouping keys, explicit missing labels, and grouped 
   assert.doesNotMatch(toCSV(frame), /private/)
   assert.match(script, /group\["Y"\]\.median\(\)/)
   assert.match(script, /fig\.add_hline/)
-  assert.match(rRecipe(recipe), /aggregate\([\s\S]*"Region", "Symbol"[\s\S]*median/)
+  assert.match(rRecipe(recipe), /aggregate\([\s\S]*"Symbol", "Region"[\s\S]*median/)
   const plain = splitPlot(0, -1, 'Histogram', { color: 2 })
   assert.doesNotMatch(plain.script, /groupby|add_vline/)
   assert.doesNotMatch(rRecipe(plain.recipe), /aggregate|geom_vline/)
@@ -319,5 +326,103 @@ test('a column called .data cannot shadow the ggplot2 data pronoun', () => {
     assert.ok(rRecipe(recipe).includes('x = .data[[".data (2)"]]'))
   } finally {
     data.columns[0].name = original
+  }
+})
+
+test('grouped and overlaid plots agree across Plotly, exact code and both short recipes', () => {
+  for (const type of ['Histogram', 'Bar chart', 'Relative frequency']) {
+    const histogram = type === 'Histogram'
+    const variable = histogram ? 0 : 3
+    const mode = histogram ? 'overlay' : 'group'
+    for (const horizontal of [false, true]) {
+      const { a, d, gridState, recipe, frame, script } = splitPlot(
+        horizontal ? -1 : variable,
+        horizontal ? variable : -1,
+        type,
+        { color: 2, facets: { row: -1, col: 5 } },
+      )
+      const figure = plotlyFigure({ a, d, gridState, width: 780, height: 430 })
+      assert.equal(figure.layout.barmode, mode)
+      assert.ok(
+        figure.data.every(
+          (trace) => trace.type === 'bar' && trace.orientation === (horizontal ? 'h' : 'v'),
+        ),
+      )
+      assert.equal(figure.data.length, 2 * d.scales.color.entries.length)
+      assert.deepEqual(
+        figure.data.filter((t) => t.xaxis === 'x').map((t) => t.name),
+        figure.data.filter((t) => t.xaxis === 'x2').map((t) => t.name),
+      )
+      assert.equal(figure.mappings.color, 'Region')
+      assert.equal(frame.rows.length, grouped.rows.length)
+      assert.match(toCSV(frame), /Region/)
+      assert.doesNotMatch(toCSV(frame), /Hidden|private/)
+      assert.match(script, /color="Region"/)
+      assert.ok(script.includes('barmode="' + mode + '"'))
+      assert.match(script, /facet_col="Panel"/)
+      const exact = plotCode(figure)
+      assert.equal(exact.split('go.Bar(').length - 1, figure.data.length)
+      assert.ok(exact.includes('"barmode": "' + mode + '"'))
+      const r = rRecipe(recipe)
+      assert.match(r, /fill = Region/)
+      if (histogram) {
+        assert.match(script, /opacity=0.55/)
+        assert.match(r, /position = "identity"/)
+        assert.match(r, /alpha = 0.55/)
+      } else {
+        assert.match(r, /position = "dodge"/)
+        if (type === 'Relative frequency') {
+          assert.match(script, /histnorm="percent"/)
+          assert.match(r, /after_stat\(prop\), group = Region/)
+        }
+      }
+    }
+  }
+})
+
+test('a third color splits joint categories and a reused color keeps the other axis', () => {
+  for (const color of [2, 3, 5]) {
+    const { d, a, recipe } = splitPlot(2, 3, 'Bar chart', { color })
+    assert.equal(
+      d.marks.reduce((sum, m) => sum + m.n, 0),
+      a.points.length,
+    )
+    assert.equal(recipe.x, color === 2 ? 'Symbol' : color === 3 ? 'Region' : 'Region · Symbol')
+    assert.equal(recipe.color, grouped.columns[color].name)
+    assert.equal(recipe.stacked, false)
+    assert.equal(recipe.frame.rows.length, a.points.length)
+  }
+})
+
+test('displayed colors and exported analysis groups keep distinct labels for missing and rare categories', () => {
+  const { d, frame } = splitPlot(-1, 1, 'Histogram', { color: 2 })
+  assert.deepEqual(
+    d.histograms.map((t) => t.label),
+    ['East', 'West', 'Missing (2)'],
+  )
+  assert.ok(frame.rows.some((row) => row[1] === 'Missing (2)'))
+  const many = parseCSV(
+    'X,Outcome,Color\n' +
+      [...'ABCDEFGHIJ'].map((v, i) => [i, i % 2 ? 'A' : 'B', v].join(',')).join('\n'),
+  )
+  for (const [x, type] of [
+    [0, 'Histogram'],
+    [1, 'Bar chart'],
+  ]) {
+    const c = plotFor(many, { x, y: -1 }, { color: 2 })
+    const a = analyzeWorkspace(many, c, filterIndices(many, []))
+    const { d, recipe } = render(a, type, 0)
+    const groups = d.histograms ?? d.barGroups
+    assert.equal(groups.length, 8)
+    assert.equal(a.strata.entries.length, 10)
+    const last = groups.at(-1)
+    assert.equal(last.label, 'Other (3 categories)')
+    assert.equal(
+      (last.bins ?? last.marks).reduce((n, item) => n + item.n, 0),
+      3,
+    )
+    const colorIndex = recipe.frame.columns.findIndex((col) => col.name === recipe.color)
+    assert.equal(recipe.frame.rows.filter((row) => row[colorIndex] === last.label).length, 3)
+    assert.deepEqual(recipe.groups, ['Color'])
   }
 })

@@ -40,10 +40,7 @@ export function addPlotSummaries(a, d, pooled) {
   const axes = axesOf(c)
   const individual = c.individual ?? (a.method === 'explore' ? { keys: c.statistics } : null)
   const layers = summaryLayers(individual?.keys ?? [])
-  const includes = (i) =>
-    i >= 0 &&
-    a.data.columns[i].type === 'number' &&
-    (typeof individual?.scope !== 'number' || individual.scope === i)
+  const includes = (i) => i >= 0 && a.data.columns[i].type === 'number'
 
   if (d.type === 'Dot plot') {
     const inline = a.method === 'grouped' ? summaryLayers(c.statistics ?? []) : includes(c.y) && layers

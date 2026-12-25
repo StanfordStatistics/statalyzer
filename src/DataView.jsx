@@ -1056,7 +1056,7 @@ function Preview({ data, name, onRename, onReset }) {
   )
 }
 
-export function ImportDialog({ onImport, onClose, sample, file }) {
+export function ImportDialog({ onImport, onClose, loadPenguins, file, inline = false }) {
   const [source, setSource] = useState('file')
   const [url, setUrl] = useState('')
   const [paste, setPaste] = useState('')
@@ -1116,136 +1116,148 @@ export function ImportDialog({ onImport, onClose, sample, file }) {
     else if (source === 'file') input.current.click()
     else load(source)
   }
-  return (
-    <Modal className="ds-dialog ds-import-dialog" title="Import data" onClose={onClose}>
-      <form
-        className="ds-form ds-import"
-        onSubmit={submit}
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes('Files')) {
-            e.preventDefault()
-            e.stopPropagation()
-            setOver(true)
-          }
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setOver(false)
-        }}
-        onDrop={(e) => {
-          if (e.dataTransfer.files.length) {
-            e.stopPropagation()
-            e.preventDefault()
-            load('file', e.dataTransfer.files[0])
-          }
-        }}
-      >
-        {preview ? (
-          <Preview data={preview} name={name} onRename={setName} onReset={() => reset(source)} />
-        ) : (
-          <>
-            <div className="ds-tabs">
-              {sources.map(([value, Icon, label]) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={source === value}
-                  onClick={() => reset(value)}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
-            </div>
-            {source === 'file' && (
-              <>
-                <input
-                  type="file"
-                  hidden
-                  ref={input}
-                  accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
-                  onChange={(e) => {
-                    if (e.target.files.length) load('file', e.target.files[0])
-                    e.target.value = ''
-                  }}
-                />
-                <button
-                  type="button"
-                  className={'ds-drop' + (over ? ' is-over' : '')}
-                  onClick={() => input.current.click()}
-                >
-                  <LuFileUp />
-                  <strong>{busy ? 'Reading file…' : 'Drop a CSV file here'}</strong>
-                  <span>
-                    or <b>choose a file</b> from your device
-                  </span>
-                </button>
-                <p>Use the first row for variable names. Files stay in this browser.</p>
-              </>
-            )}
-            {source === 'sheet' && (
-              <>
-                <label>
-                  Google Sheets link
-                  <input
-                    type="url"
-                    className="field"
-                    required
-                    value={url}
-                    placeholder="https://docs.google.com/spreadsheets/d/…"
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
-                </label>
-                <p>
-                  Paste a public link to the tab you want to import. For a private sheet, download the
-                  tab as a CSV and open it here.
-                </p>
-              </>
-            )}
-            {source === 'paste' && (
-              <>
-                <label>
-                  Table with variable names in the first row
-                  <textarea
-                    className="field"
-                    required
-                    value={paste}
-                    placeholder={'Group\tScore\nA\t84\nB\t91'}
-                    onChange={(e) => setPaste(e.target.value)}
-                  />
-                </label>
-                <p>Copy cells from a spreadsheet or paste comma-separated text.</p>
-              </>
-            )}
-          </>
-        )}
-        {error && (
-          <div className="ds-error" role="alert">
-            {error}
+  function cancel() {
+    if (inline) reset('file')
+    onClose()
+  }
+  const form = (
+    <form
+      className="ds-form ds-import"
+      onSubmit={submit}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.stopPropagation()
+          setOver(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOver(false)
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length) {
+          e.stopPropagation()
+          e.preventDefault()
+          load('file', e.dataTransfer.files[0])
+        }
+      }}
+    >
+      {preview ? (
+        <Preview data={preview} name={name} onRename={setName} onReset={() => reset(source)} />
+      ) : (
+        <>
+          <div className="ds-tabs">
+            {sources.map(([value, Icon, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={source === value}
+                onClick={() => reset(value)}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
           </div>
-        )}
-        {!preview && source === 'file' && sample && (
-          <button type="button" className="ds-sample" onClick={() => onImport(sample)}>
-            <DatasetIcon sample={sample.sample} />
-            <span>
-              <strong>Use sample data</strong>
-              <small>
-                {sample.name} · {dimensions(sample)}
-              </small>
-            </span>
-            <LuChevronRight />
+          {source === 'file' && (
+            <>
+              <input
+                type="file"
+                hidden
+                ref={input}
+                accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+                onChange={(e) => {
+                  if (e.target.files.length) load('file', e.target.files[0])
+                  e.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                className={'ds-drop' + (over ? ' is-over' : '')}
+                onClick={() => input.current.click()}
+              >
+                <LuFileUp />
+                <strong>{busy ? 'Reading file…' : 'Drop a CSV file here'}</strong>
+                <span>
+                  or <b>choose a file</b> from your device
+                </span>
+              </button>
+              <p>Use the first row for variable names. Files stay in this browser.</p>
+            </>
+          )}
+          {source === 'sheet' && (
+            <>
+              <label>
+                Google Sheets link
+                <input
+                  type="url"
+                  className="field"
+                  required
+                  value={url}
+                  placeholder="https://docs.google.com/spreadsheets/d/…"
+                  onChange={(e) => setUrl(e.target.value)}
+                />
+              </label>
+              <p>
+                Paste a public link to the tab you want to import. For a private sheet, download the tab
+                as a CSV and open it here.
+              </p>
+            </>
+          )}
+          {source === 'paste' && (
+            <>
+              <label>
+                Table with variable names in the first row
+                <textarea
+                  className="field"
+                  required
+                  value={paste}
+                  placeholder={'Group\tScore\nA\t84\nB\t91'}
+                  onChange={(e) => setPaste(e.target.value)}
+                />
+              </label>
+              <p>Copy cells from a spreadsheet or paste comma-separated text.</p>
+            </>
+          )}
+        </>
+      )}
+      {error && (
+        <div className="ds-error" role="alert">
+          {error}
+        </div>
+      )}
+      {(preview || source !== 'file') && (
+        <footer>
+          <button type="button" className="btn" onClick={cancel}>
+            Cancel
           </button>
-        )}
-        {(preview || source !== 'file') && (
-          <footer>
-            <button type="button" className="btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn primary" disabled={busy}>
-              {busy ? 'Reading sheet…' : preview ? 'Import data' : 'Preview data'}
-            </button>
-          </footer>
-        )}
-      </form>
+          <button type="submit" className="btn primary" disabled={busy}>
+            {busy ? 'Reading sheet…' : preview ? 'Import data' : 'Preview data'}
+          </button>
+        </footer>
+      )}
+      {!preview && (
+        <button type="button" className="ds-sample" onClick={() => onImport(loadPenguins())}>
+          <DatasetIcon sample />
+          <span>
+            <strong>Palmer Penguins</strong>
+            <small>Sample dataset · 344 rows · 8 variables</small>
+          </span>
+          <LuChevronRight />
+        </button>
+      )}
+    </form>
+  )
+  return inline ? (
+    <main className="empty-workspace">
+      <section className="card">
+        <h1>Open a dataset</h1>
+        {form}
+      </section>
+    </main>
+  ) : (
+    <Modal className="ds-dialog ds-import-dialog" title="Import data" onClose={onClose}>
+      {form}
     </Modal>
   )
 }

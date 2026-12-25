@@ -25,10 +25,7 @@ function uniqueName(name, taken) {
 function autoName(data, { c, number }) {
   const { method, x, y } = mapping(data, axesOf(c))
   const label = (i) => short(data.columns[i]?.name)
-  if (y < 0) {
-    if (!c.individual?.keys.length) return 'Plot ' + number
-    return 'Summary · ' + (label(c.individual.scope) || 'All variables')
-  }
+  if (y < 0) return 'Plot ' + number
   if (method === 'explore') return label(y)
   if (method === 'grouped') return label(y) + ' by ' + label(x)
   if (c.method === 'regression') return 'Regression · ' + label(y)
@@ -56,8 +53,9 @@ function addDataset(state, source) {
 }
 
 export function initialWorkspace(data) {
+  const empty = { datasets: [], nextId: 1 }
   return {
-    now: addDataset({ datasets: [], nextId: 1 }, data),
+    now: data ? addDataset(empty, data) : empty,
     past: [],
     future: [],
   }
@@ -80,10 +78,6 @@ function removeColumn(data, c, index) {
     facets: { row: shift(facets.row), col: shift(facets.col) },
     extras: c.extras.filter((i) => i !== index).map(shift),
   }
-  if (typeof c.individual?.scope === 'number') {
-    next.individual =
-      c.individual.scope === index ? undefined : { ...c.individual, scope: shift(c.individual.scope) }
-  }
   if (c.interval?.variable != null) {
     next.interval =
       c.interval.variable === index ? null : { ...c.interval, variable: shift(c.interval.variable) }
@@ -105,7 +99,6 @@ function editDataset(dataset, data, removed) {
     else {
       c = retypePlot(data, plot.c, index)
       if (c.interval?.variable === index) c = { ...c, interval: null }
-      if (c.individual?.scope === index) c = { ...c, individual: undefined }
     }
     return { ...plot, c, filters }
   })

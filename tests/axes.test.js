@@ -64,7 +64,7 @@ test('older notebook entries recover physical axes from their variable roles', (
   assert.equal(hasAxis({ x: 0, y: 1, axes: { x: -1, y: -1 } }), false)
 })
 
-test('either axis enables visual assignments and clearing the last one resets them', () => {
+test('either single axis keeps categorical color and facets, clearing the last resets them', () => {
   const both = { x: 0, y: 1 }
   const roles = { color: 2, size: 4, shape: 3 }
   const facets = { row: 2, col: 3 }
@@ -72,7 +72,7 @@ test('either axis enables visual assignments and clearing the last one resets th
   for (const axis of ['x', 'y']) {
     const remaining = plotFor(sample, place(both, axis, -1), initial)
     assert.equal(hasAxis(remaining), true)
-    assert.deepEqual(visualRoles(sample, remaining), roles)
+    assert.deepEqual(visualRoles(sample, remaining), { color: 2, size: -1, shape: -1 })
     assert.deepEqual(remaining.facets, facets)
     const blank = plotFor(sample, { x: -1, y: -1 }, remaining)
     assert.equal(hasAxis(blank), false)
@@ -80,6 +80,28 @@ test('either axis enables visual assignments and clearing the last one resets th
     assert.deepEqual([blank.color, blank.size, blank.shape], [-1, -1, -1])
     assert.deepEqual(plotFor(sample, both, blank), plotFor(sample, both))
   }
+})
+
+test('only point plots retain size, shape and quantitative color', () => {
+  const roles = { color: 0, size: 1, shape: 2 }
+  for (const type of ['Histogram', 'Bar chart', 'Relative frequency', 'Differences']) {
+    assert.deepEqual(visualRoles(sample, roles, type), { color: -1, size: -1, shape: -1 })
+    assert.deepEqual(visualRoles(sample, { ...roles, color: 2 }, type), {
+      color: 2,
+      size: -1,
+      shape: -1,
+    })
+  }
+  assert.deepEqual(visualRoles(sample, roles, 'Dot plot'), roles)
+  const categorical = plotFor(sample, { x: 2, y: -1 }, { color: 3 })
+  assert.equal(
+    retypePlot(
+      { ...sample, columns: sample.columns.map((c, i) => (i === 3 ? { ...c, type: 'number' } : c)) },
+      categorical,
+      3,
+    ).color,
+    -1,
+  )
 })
 
 test('color accepts either type, size is quantitative and shape is categorical', () => {
@@ -95,7 +117,6 @@ test('color accepts either type, size is quantitative and shape is categorical',
 
 test('point assignments follow single and paired axes into inference without affecting results', () => {
   const roles = { color: 0, size: 4, shape: 2 }
-  let previous = roles
   for (const [x, y, method] of [
     [0, -1, 'oneT'],
     [-1, 3, 'oneProp'],
@@ -104,19 +125,21 @@ test('point assignments follow single and paired axes into inference without aff
     [2, 3, 'chiSquare'],
   ]) {
     const axes = { x, y }
-    const plot = plotFor(sample, axes, previous)
+    const plot = plotFor(sample, axes, roles)
     const study = studyFor(sample, plot, method)
     for (const config of [plot, study]) {
-      assert.deepEqual([config.color, config.size, config.shape], [0, 4, 2])
+      assert.deepEqual(
+        [config.color, config.size, config.shape],
+        x < 0 || y < 0 ? [-1, -1, -1] : [0, 4, 2],
+      )
     }
     const unstyled = studyFor(sample, plotFor(sample, axes), method)
     assert.deepEqual(run(sample, study).r, run(sample, unstyled).r)
-    previous = study
   }
 })
 
-test('resampling with just a point assignment opens a plot of the original data', () => {
-  const alone = plotFor(sample, { x: 0, y: -1 }, { size: 4 })
+test('resampling with just a color assignment opens a plot of the original data', () => {
+  const alone = plotFor(sample, { x: 0, y: -1 }, { color: 2 })
   assert.equal(studyFor(sample, alone, 'bootstrap').plot, 'Histogram')
   const grouped = plotFor(sample, { x: 3, y: 1 }, { shape: 2 })
   assert.equal(studyFor(sample, grouped, 'permutation').plot, 'Dot plot')

@@ -1,6 +1,6 @@
 import { fmt } from './analysis.js'
 import { axesOf } from './axes.js'
-import { aggregateDots, barWidth } from './aggregateDots.js'
+import { heatmapDots } from './aggregateDots.js'
 import { criticalValue } from './distributions.js'
 import { color, escapeText } from './plotlyTheme.js'
 
@@ -109,7 +109,7 @@ function label({ width, height, xRange, yRange, d }, x, y, text) {
 }
 
 // Keep source row indices separate from the displayed coordinates. A row can
-// contribute two endpoints, a jittered point, or a symbol packed into a bin.
+// contribute two endpoints, a jittered point, or a symbol in a heatmap cell.
 function observationLayer({ a, d, scales, width, compact, focusRow, data }) {
   const stride = Math.ceil(d.points.length / 5000)
   const points = []
@@ -232,8 +232,8 @@ function scatter(panel) {
 }
 
 function histogram(panel) {
-  const { a, d, data, shapes, annotations, styled, measure, focus, compact, xRange, yRange } = panel
-  const { bins, horizontal, reference } = d
+  const { a, d, data, shapes, annotations, measure, focus, compact, xRange, yRange } = panel
+  const { horizontal, reference } = d
   function fill({ lo, hi }) {
     if (reference == null) return color(0)
     const highlight =
@@ -248,34 +248,38 @@ function histogram(panel) {
   }
   // Explicit bin centers and counts preserve the worksheet's bin boundaries
   // and the simulation tail colors in both exported languages.
-  data.push({
-    type: 'bar',
-    orientation: horizontal ? 'h' : 'v',
-    ...flip(
-      horizontal,
-      bins.map((b) => (b.lo + b.hi) / 2),
-      bins.map((b) => b.n),
-    ),
-    width: d.binWidth,
-    marker: { color: uniform(bins.map(fill)), line: { color: 'white', width: 1 } },
-    opacity: styled ? 0.12 : 0.95,
-    text: bins.map(
-      ({ lo, hi, n }) =>
-        fmt(lo, 4) +
-        ' to ' +
-        fmt(hi, 4) +
-        '<br>' +
-        n +
-        (reference == null ? (n === 1 ? ' observation' : ' observations') : ' repetitions'),
-    ),
-    textposition: 'none',
-    hovertemplate: textHover,
-  })
-  if (focus && reference == null) {
-    const v = d.type === 'Differences' ? focus.y - focus.x : focus.y
-    const index = Math.min(bins.length - 1, Math.floor((v - bins[0].lo) / d.binWidth))
-    const { lo, hi, n } = bins[Math.max(0, index)]
-    shapes.push(horizontal ? outline(0, lo, n, hi, true) : outline(lo, 0, hi, n, true))
+  for (const { bins, label, value } of d.histograms ?? [{ bins: d.bins }]) {
+    data.push({
+      type: 'bar',
+      orientation: horizontal ? 'h' : 'v',
+      ...flip(
+        horizontal,
+        bins.map((b) => (b.lo + b.hi) / 2),
+        bins.map((b) => b.n),
+      ),
+      width: d.binWidth,
+      ...(label != null && { name: safe(label) }),
+      marker: { color: value ?? uniform(bins.map(fill)), line: { color: 'white', width: 1 } },
+      opacity: d.histograms ? 0.55 : 0.95,
+      text: bins.map(
+        ({ lo, hi, n }) =>
+          (label == null ? '' : safe(label) + '<br>') +
+          fmt(lo, 4) +
+          ' to ' +
+          fmt(hi, 4) +
+          '<br>' +
+          n +
+          (reference == null ? (n === 1 ? ' observation' : ' observations') : ' repetitions'),
+      ),
+      textposition: 'none',
+      hovertemplate: textHover,
+    })
+    if (focus && reference == null && (!d.histograms || value === d.scales.color.get(focus.i))) {
+      const v = d.type === 'Differences' ? focus.y - focus.x : focus.y
+      const index = Math.min(bins.length - 1, Math.floor((v - bins[0].lo) / d.binWidth))
+      const { lo, hi, n } = bins[Math.max(0, index)]
+      shapes.push(horizontal ? outline(0, lo, n, hi, true) : outline(lo, 0, hi, n, true))
+    }
   }
   if (reference != null) shapes.push(line(reference, yRange[0], reference, yRange[1]))
   if (!measure) return
@@ -292,33 +296,43 @@ function histogram(panel) {
   }
 }
 
-function bars({ a, d, data, shapes, styled, guide, focus, step }) {
-  const width = barWidth(step) / step
-  const { marks, horizontal, legend } = d
+function bars({ a, d, data, shapes, guide, focus, step }) {
+  const width = Math.min(108 / step, 0.67)
+  const { horizontal, legend } = d
   const percent = d.type === 'Relative frequency'
-  data.push({
-    type: 'bar',
-    orientation: horizontal ? 'h' : 'v',
-    ...flip(
-      horizontal,
-      marks.map((m) => m.i),
-      marks.map((m) => m.height),
-    ),
-    base: marks.map((m) => m.base),
-    width,
-    marker: { color: uniform(marks.map((m) => color(legend.length ? m.j : m.i))) },
-    opacity: styled ? 0.15 : 1,
-    text: marks.map((m) =>
-      [
-        safe(m.label),
-        ...(legend.length ? [safe(legend[m.j])] : []),
-        m.n + (m.n === 1 ? ' observation' : ' observations'),
-        ...(percent ? [fmt(m.height, 1) + '%'] : []),
-      ].join('<br>'),
-    ),
-    textposition: 'none',
-    hovertemplate: textHover,
-  })
+  for (const { label, value, marks } of d.barGroups ?? [{ marks: d.marks }]) {
+    const marker = { color: value ?? uniform(marks.map((m) => color(legend.length ? m.j : m.i))) }
+    if (d.barGroups && (focus || guide?.event != null)) {
+      const selected = focus && d.scales.color.get(focus.i) === value && d.barCategory.read(focus)
+      marker.line = {
+        color: ink,
+        width: marks.map((m) => (m.label === selected || m.label === guide?.event ? 2 : 0)),
+      }
+    }
+    data.push({
+      type: 'bar',
+      orientation: horizontal ? 'h' : 'v',
+      ...flip(
+        horizontal,
+        marks.map((m) => m.i),
+        marks.map((m) => m.height),
+      ),
+      ...(d.barGroups ? { name: safe(label) } : { base: marks.map((m) => m.base), width }),
+      marker,
+      text: marks.map((m) =>
+        [
+          safe(m.label),
+          ...(d.barGroups ? [safe(label)] : legend.length ? [safe(legend[m.j])] : []),
+          m.n + (m.n === 1 ? ' observation' : ' observations'),
+          ...(percent ? [fmt(m.height, 1) + '%'] : []),
+        ].join('<br>'),
+      ),
+      textposition: 'none',
+      hovertemplate: textHover,
+    })
+  }
+  if (d.barGroups) return
+  const { marks } = d
   for (const { i, s, label, base, height } of marks) {
     const selected =
       focus &&
@@ -616,35 +630,19 @@ function samples(panel) {
   })
 }
 
-function packed({ a, d, dots, scales, step, width, height, xRange, yRange }) {
+function packed({ d, dots, scales, width, height, xRange, yRange }) {
   // Pack in pixels to preserve the symbols' aspect ratio. Store the positions
   // in data units so both versions of the generated code use this same packing.
   const dx = (xRange[1] - xRange[0]) / width
   const dy = (yRange[1] - yRange[0]) / height
   const X = (v) => (v - xRange[0]) / dx
   const Y = (v) => (v - yRange[0]) / dy
-  const geometry = {
-    X,
-    Y,
-    step,
-    xStep: Math.abs(1 / dx),
-    yStep: Math.abs(1 / dy),
-    along: d.horizontal ? Y : X,
-    value: d.horizontal ? X : Y,
-    xy: (u, v) => (d.horizontal ? [v, u] : [u, v]),
-  }
-  const packed = aggregateDots(a, d, geometry, scales.size ? 1.85 : 1)
+  const geometry = { X, Y, xStep: Math.abs(1 / dx), yStep: Math.abs(1 / dy) }
+  const packed = heatmapDots(d, geometry, scales.size ? 1.85 : 1)
   packed.forEach((dot, index) => {
     const p = d.points[index]
     if (!dot || !dots.sampled(p, index)) return
-    const group = !d.marks.length
-      ? 0
-      : !a.groups.length
-        ? d.labels.indexOf(p.y)
-        : a.r.success != null
-          ? Number(p.y !== a.r.success)
-          : d.legend.indexOf(p.y)
-    dots.add(p, xRange[0] + dot.x * dx, yRange[0] + dot.y * dy, group, dot.r)
+    dots.add(p, xRange[0] + dot.x * dx, yRange[0] + dot.y * dy, 0, dot.r)
   })
 }
 
@@ -674,7 +672,7 @@ export function panelTraces(options) {
   else if (d.marks.length) bars(panel)
   else if (d.type === 'Paired values') paired(panel)
   else if (d.samples) samples(panel)
-  if (styled && (d.bins || d.cells || d.marks.length)) packed(panel)
+  if (styled && d.cells) packed(panel)
   panel.dots.draw()
   return { data, shapes, annotations }
 }

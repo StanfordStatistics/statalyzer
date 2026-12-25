@@ -171,24 +171,25 @@
   color: var(--deep);
 }
 .empty-workspace {
-  margin: auto;
-  padding: 20px;
-  text-align: center;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 22px 14px;
 }
-.empty-workspace > svg {
-  font-size: 40px;
-  color: var(--accent);
+.empty-workspace .card {
+  width: min(520px, 100%);
+  margin: auto;
+  padding: clamp(16px, 4vw, 32px);
+  box-shadow: 0 8px 32px #2b235209;
 }
 .empty-workspace h1 {
-  margin: 12px 0 6px;
+  margin: 0 0 20px;
+  font-size: 24px;
+  letter-spacing: -0.035em;
 }
-.empty-workspace p {
-  color: var(--muted);
-}
-.empty-workspace .row {
-  justify-content: center;
-  margin-top: 18px;
-  flex-wrap: wrap;
+.empty-workspace .ds-sample {
+  margin-top: 6px;
 }
 @media (max-width: 890px) {
   .dataset-tabs .workspace-tab {

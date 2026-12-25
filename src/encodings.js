@@ -1,11 +1,20 @@
 import { palette } from './plotlyTheme.js'
+import { missingLabel } from './facets.js'
 
 export const channels = ['color', 'size', 'shape']
 
-export function encodingError(data, role, index) {
+export const usesBars = (type) =>
+  ['Histogram', 'Differences', 'Bar chart', 'Relative frequency'].includes(type)
+
+export function encodingError(data, role, index, type) {
   if (index === -1) return null
   const column = data.columns[index]
   if (!column || !channels.includes(role)) return 'Drag a column header to color, size or shape.'
+  if (usesBars(type)) {
+    if (role !== 'color') return 'Bars only support color.'
+    if (column.type !== 'category')
+      return 'Use a categorical column for color. Click the column type icon to change it.'
+  }
   if (role === 'size' && column.type !== 'number') return 'Use a quantitative column for size.'
   if (role === 'shape' && column.type !== 'category') return 'Use a categorical column for shape.'
   return null
@@ -17,7 +26,7 @@ const palettes = {
 }
 const missing = { color: '#888b99', shape: 'triangle-down', size: 0.4 }
 
-function categorical(points, read, role) {
+function categorical(points, read, role, indices) {
   const counts = new Map()
   for (const { i } of points) {
     const level = read(i)
@@ -44,9 +53,12 @@ function categorical(points, read, role) {
   }
   if (counts.has(null)) {
     styles.set(null, missing[role])
-    entries.push({ label: uniqueLabel('Missing'), value: missing[role] })
+    // Use the same label as the tables even if a literal "Missing" occurs
+    // only in rows without a value on the plotted axis.
+    const label = missingLabel(indices ? new Set(indices.map(read)) : counts)
+    entries.push({ label, value: missing[role] })
   }
-  return { entries, get: (i) => styles.get(read(i)) ?? palette.at(-1) }
+  return { entries, overflow, get: (i) => styles.get(read(i)) ?? palette.at(-1) }
 }
 
 // Decrease lightness as values rise. For size, interpolate area and retain a
@@ -96,15 +108,15 @@ function quantitative(points, read, role) {
 
 // Build these once from all plotted observations. Each facet looks up its marks
 // by source row, even after filtering or stacking measurements from a row.
-export function scalesFor({ data, c, points }) {
+export function scalesFor({ data, c, points, indices }, type = c.plot) {
   const scales = {}
   for (const role of channels) {
     const index = c[role]
-    if (!Number.isInteger(index) || index < 0 || encodingError(data, role, index)) continue
-    const { name, type } = data.columns[index]
+    if (!Number.isInteger(index) || index < 0 || encodingError(data, role, index, type)) continue
+    const { name, type: kind } = data.columns[index]
     const read = (i) => data.rows[i][index] ?? null
-    const scale = type === 'number' ? quantitative : categorical
-    scales[role] = { name, ...scale(points, read, role) }
+    const scale = kind === 'number' ? quantitative : categorical
+    scales[role] = { name, ...scale(points, read, role, indices) }
   }
   return scales
 }

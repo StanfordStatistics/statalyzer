@@ -1,5 +1,5 @@
 import React from 'react'
-import { channels, encodingError } from './encodings.js'
+import { channels, encodingError, usesBars } from './encodings.js'
 import { PointSymbol } from './Symbol.jsx'
 import { IconButton } from './ui.jsx'
 import { LuX } from 'react-icons/lu'
@@ -7,24 +7,36 @@ import { LuX } from 'react-icons/lu'
 const names = { color: 'Color', size: 'Size', shape: 'Shape' }
 const hints = { color: 'Any column', size: 'Quantitative', shape: 'Categorical' }
 
-function StyleIcon({ role }) {
+function StyleIcon({ role, bars }) {
   return (
     <svg width="42" height="17" viewBox="0 0 42 17" aria-hidden="true">
-      {[0, 1, 2].map((i) => (
-        <PointSymbol
-          key={i}
-          x={6 + i * 14}
-          y={9}
-          r={role === 'size' ? 2 + i * 2 : 4.6}
-          fill={role === 'color' ? ['#636efa', '#ef553b', '#00cc96'][i] : 'currentColor'}
-          shape={role === 'shape' ? ['circle', 'square', 'triangle'][i] : 'circle'}
-        />
-      ))}
+      {[0, 1, 2].map((i) =>
+        bars ? (
+          <rect
+            key={i}
+            x={5 + i * 11}
+            y={[6, 1, 9][i]}
+            width="9"
+            height={[11, 16, 8][i]}
+            fill={['#636efa', '#ef553b', '#00cc96'][i]}
+          />
+        ) : (
+          <PointSymbol
+            key={i}
+            x={6 + i * 14}
+            y={9}
+            r={role === 'size' ? 2 + i * 2 : 4.6}
+            fill={role === 'color' ? ['#636efa', '#ef553b', '#00cc96'][i] : 'currentColor'}
+            shape={role === 'shape' ? ['circle', 'square', 'triangle'][i] : 'circle'}
+          />
+        ),
+      )}
     </svg>
   )
 }
 
-export function StyleTargets({ a, dragging, hover }) {
+export function StyleTargets({ a, dragging, hover, type }) {
+  const bars = usesBars(type)
   const name = a.data.columns[dragging].name
   const split = hover === 'row' || hover === 'col'
   return (
@@ -33,20 +45,21 @@ export function StyleTargets({ a, dragging, hover }) {
         'style-targets' + (split ? ' splitting' : '') + (channels.includes(hover) ? ' styling' : '')
       }
     >
-      {channels.map((role) => {
+      {(bars ? ['color'] : channels).map((role) => {
         const active = role === hover
-        const error = encodingError(a.data, role, dragging)
+        const error = encodingError(a.data, role, dragging, type)
+        const hint = bars ? 'Categorical' : hints[role]
         return (
           <div
             key={role}
             data-drop-role={role}
-            aria-label={names[role] + ' · ' + hints[role]}
+            aria-label={names[role] + ' · ' + hint}
             className="style-hit"
           >
             <div className={'style-target' + (active ? ' active' : '') + (error ? ' incompatible' : '')}>
-              <StyleIcon role={role} />
+              <StyleIcon role={role} bars={bars} />
               <b>{names[role]}</b>
-              <small>{active && !error ? name : hints[role]}</small>
+              <small>{active && !error ? name : hint}</small>
             </div>
           </div>
         )

@@ -3,8 +3,8 @@ import { LuChevronDown, LuMaximize2, LuDownload, LuScatterChart, LuBarChart3 } f
 import { DropSlot, IconButton, Menu, Modal } from './ui.jsx'
 import { Edges, EmptyPrompt, useGrid } from './FacetGrid.jsx'
 import { facetsOf } from './facets.js'
-import { channels, encodingError, scalesFor } from './encodings.js'
-import { hasAxis, plotLabels } from './axes.js'
+import { channels, encodingError, scalesFor, usesBars } from './encodings.js'
+import { hasAxis, plotLabels, visualRoles } from './axes.js'
 import { StyleTargets, StyleKeys } from './PointStyles.jsx'
 import { Plot } from './Plot.jsx'
 import { plotData } from './plotData.js'
@@ -144,7 +144,9 @@ function ChartArea({ a, d, indices, invalid, dragging, hover, assign, bindings, 
         </ChartGuard>
         {!d && dragging == null && <EmptyPrompt faceted={false} invalid={invalid} />}
         {(!hasAxis(a.c) || dragging != null) && <Edges {...{ a, dragging, hover, preview }} />}
-        {dragging != null && hasAxis(a.c) && <StyleTargets {...{ a, dragging, hover }} />}
+        {dragging != null && hasAxis(a.c) && (
+          <StyleTargets {...{ a, dragging, hover }} type={d?.type ?? currentPlot(a)} />
+        )}
       </div>
       {pager}
     </>
@@ -205,11 +207,13 @@ function GraphPanel({
   const hasSummary = summaries.length > 0
   const scales = d.scales
   const styled = Object.keys(scales).length > 0
-  const changing = dragging != null && channels.includes(hover) && !encodingError(data, hover, dragging)
-  const shownScales = React.useMemo(
-    () => (changing ? scalesFor({ ...a, c: { ...c, [hover]: dragging } }) : scales),
-    [a, changing, dragging, hover, scales],
-  )
+  const preview = React.useMemo(() => {
+    if (dragging == null || !channels.includes(hover) || encodingError(data, hover, dragging, type))
+      return d
+    const next = { ...a, c: { ...c, [hover]: dragging } }
+    // A bar's color changes its counts. Point previews only need a new scale.
+    return usesBars(type) ? plotData(next, type) : { ...d, scales: scalesFor(next, type) }
+  }, [a, c, d, data, dragging, hover, type])
   const seriesLegend = d.scatter ? [] : d.legend
   const bindings = React.useMemo(() => plotLabels(c, d), [c, d])
   const inputs = Object.entries(bindings.sources).map(([role, value]) => (
@@ -252,12 +256,16 @@ function GraphPanel({
             items={types.map((t) => ({
               label: t,
               selected: type === t,
-              onClick: () => update({ plot: t }),
+              onClick: () => update({ plot: t, ...visualRoles(data, c, t) }),
             }))}
           />
         )}
         {expand && !styled && (
-          <span className="style-hint">Drag onto the plot for color, size or shape</span>
+          <span className="style-hint">
+            {usesBars(type)
+              ? 'Drag a categorical column onto the plot for color'
+              : 'Drag onto the plot for color, size or shape'}
+          </span>
         )}
         {observationInfo}
         <div className="row tight">
@@ -288,8 +296,8 @@ function GraphPanel({
         key={col + '-' + row}
         {...{ a, onRow, onEstimate, dragging, hover, focusRow, guide, bindings, assign, plotRef }}
         onFigure={expand ? onFigure : undefined}
-        d={d}
-        scales={shownScales}
+        d={preview}
+        scales={preview.scales}
       />
       {!seriesLegend.length && inputs.length > 0 && <div className="plot-inputs">Inputs {inputs}</div>}
       {(a.strata || faceted) && (
@@ -303,7 +311,7 @@ function GraphPanel({
         <small>Showing up to 20 groups and 8 series. Full counts appear in the tables.</small>
       )}
       {a.points.length > 5000 &&
-        (d.scatter || d.samples || type === 'Paired values' || (styled && d.reference == null)) && (
+        (d.scatter || d.samples || type === 'Paired values' || (styled && d.cells)) && (
           <small>
             Showing at most 5,000 points{faceted ? ' per panel' : ''}. Statistics use all complete
             observations.
@@ -330,9 +338,8 @@ function GraphPanel({
         )}
         {d.reference != null && <span>Dashed line · observed estimate</span>}
         {type === 'Heatmap' && !styled && 'Darker cells contain more observations.'}
-        {styled && d.reference == null && (d.bins || d.cells || d.marks.length > 0) && (
-          <span>Each symbol represents one observation{d.bins ? ' in its bin' : ''}.</span>
-        )}
+        {styled && d.cells && <span>Each symbol represents one observation.</span>}
+        {d.histograms && <span>Colors share the same bins.</span>}
         {type === 'Scatterplot' && series && !hasSummary && (
           <span className="point-hint">Click a point to highlight its row.</span>
         )}
@@ -353,11 +360,13 @@ function GraphPanel({
         {d.marks.length > 0 &&
           (type === 'Bar chart'
             ? 'Bar lengths show observed counts.'
-            : a.groups.length
-              ? 'Percentages use the total within each group.'
-              : faceted
-                ? 'Percentages use complete rows within each panel.'
-                : 'Percentages use all complete rows.')}
+            : d.barGroups
+              ? 'Percentages are calculated within each color' + (faceted ? ' in each panel.' : '.')
+              : a.groups.length
+                ? 'Percentages use the total within each group.'
+                : faceted
+                  ? 'Percentages use complete rows within each panel.'
+                  : 'Percentages use all complete rows.')}
       </div>
     </section>
   )

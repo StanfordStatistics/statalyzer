@@ -87,9 +87,7 @@ export function SampleTables({
       {tables.map((table, index) => {
         const active = table.individual ? individual.active : pair?.active
         const activation = (key) =>
-          table.individual
-            ? { individual: { scope: individual.scope, keys: individual.keys, active: key } }
-            : { stat: key }
+          table.individual ? { individual: { keys: individual.keys, active: key } } : { stat: key }
         const selectable =
           update &&
           !full &&

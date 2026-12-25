@@ -100,23 +100,103 @@ test('regression bands use the pooled fit, with panel-specific centers and diagn
   }
 })
 
-test('histogram cells, packed dots, and summary guides rotate together', () => {
+test('overlaid histograms use common bins, including the upper endpoint, in either orientation', () => {
   for (const horizontal of [false, true]) {
     const opts = prepare(horizontal ? -1 : 0, horizontal ? 0 : -1, 'Histogram', null, styles)
     const {
-      data: [bars, dots],
+      data: traces,
       shapes: [line],
     } = render({ ...opts, guide: 'mean' })
     const along = horizontal ? 'y' : 'x',
       count = horizontal ? 'x' : 'y'
-    assert.equal(bars.orientation, horizontal ? 'h' : 'v')
-    assert.deepEqual(bars[count], [2, 2, 2])
+    assert.deepEqual(Object.keys(opts.d.scales), ['color'])
+    assert.deepEqual(
+      traces.map((t) => t.type),
+      ['bar', 'bar'],
+    )
+    assert.deepEqual(
+      traces.map((t) => t.name),
+      ['A', 'B'],
+    )
+    assert.deepEqual(
+      traces.map((t) => t[count]),
+      [
+        [1, 2, 0],
+        [1, 0, 2],
+      ],
+    )
+    assert.deepEqual(traces[0][along], traces[1][along])
+    assert.equal(traces[0].width, traces[1].width)
     assert.equal(line[along + '0'], opts.d.stats.mean)
-    dots.customdata.forEach((row, i) => {
-      const bin = Math.min(2, Math.floor((data.rows[row][0] - 1) / 2))
-      assert.ok(Math.abs(dots[along][i] - bars[along][bin]) < 1)
-      assert.ok(dots[count][i] > 0 && dots[count][i] < bars[count][bin])
-    })
+    for (const t of traces) {
+      assert.equal(t.orientation, horizontal ? 'h' : 'v')
+      assert.ok(t.opacity > 0 && t.opacity < 1)
+    }
+    const panel = facetPlotData(opts.a, opts.d, [0, 2, 3])
+    assert.deepEqual(
+      render({ ...opts, d: panel }).data.map((t) => t[count]),
+      [
+        [1, 2, 0],
+        [0, 0, 0],
+      ],
+    )
+    const focused = render({ ...opts, focusRow: 6 })
+    assert.equal(focused.shapes[0][count + '1'], 2)
+  }
+})
+
+test('grouped bars show counts and conditional percentages with stable empty slots', () => {
+  for (const horizontal of [false, true]) {
+    for (const type of ['Bar chart', 'Relative frequency']) {
+      const opts = prepare(
+        horizontal ? -1 : 3,
+        horizontal ? 3 : -1,
+        type,
+        null,
+        { color: 2 },
+        analyzeWorkspace,
+      )
+      const count = horizontal ? 'x' : 'y',
+        along = horizontal ? 'y' : 'x'
+      const { data: traces } = render({ ...opts, focusRow: 1 })
+      assert.deepEqual(
+        traces.map((t) => t.type),
+        ['bar', 'bar'],
+      )
+      assert.deepEqual(
+        traces.map((t) => t.name),
+        ['A', 'B'],
+      )
+      assert.deepEqual(
+        traces.map((t) => t[along]),
+        [
+          [0, 1],
+          [0, 1],
+        ],
+      )
+      assert.deepEqual(
+        traces.map((t) => t.marker.color),
+        [color(0), color(1)],
+      )
+      assert.deepEqual(traces[0].marker.line.width, [2, 0])
+      const n = type === 'Bar chart' ? 1 : 100 / 3
+      assert.deepEqual(
+        traces.map((t) => t[count]),
+        [
+          [n, 2 * n],
+          [2 * n, n],
+        ],
+      )
+      const d = facetPlotData(opts.a, opts.d, [0, 1, 2, 3])
+      const local = render({ ...opts, d }).data
+      assert.deepEqual(
+        local.map((t) => t[count]),
+        [
+          [n, 2 * n],
+          [type === 'Bar chart' ? 1 : 100, 0],
+        ],
+      )
+    }
   }
 })
 
@@ -262,7 +342,10 @@ test('histogram guides and sample plots follow categorical styles on either axis
         [11, color(1)],
       ],
     )
-    assert.deepEqual(hist.data.at(-1).customdata, kept)
+    assert.deepEqual(
+      hist.data.map((t) => t.marker.color),
+      [color(0), color(1)],
+    )
 
     const axes = horizontal ? [1, 2] : [2, 1]
     for (const type of ['Dot plot', 'Box plot', 'Group means']) {

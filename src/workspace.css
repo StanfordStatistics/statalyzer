@@ -672,6 +672,10 @@
   z-index: 3;
   pointer-events: none;
 }
+.style-targets:has(.style-hit:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(146px, calc(100% - 80px));
+}
 .style-targets.splitting {
   opacity: 0;
 }

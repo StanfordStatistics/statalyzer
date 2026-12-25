@@ -11,11 +11,11 @@ export function hasAxis(c) {
   return assigned(x) || assigned(y)
 }
 
-export function visualRoles(data, c) {
+export function visualRoles(data, c, type = c.plot) {
   return Object.fromEntries(
     channels.map((role) => {
       const i = c[role]
-      return [role, assigned(i) && !encodingError(data, role, i) ? i : -1]
+      return [role, assigned(i) && !encodingError(data, role, i, type) ? i : -1]
     }),
   )
 }
@@ -43,15 +43,13 @@ export function mapping(data, axes) {
   return { method: 'grouped', x: number(x) ? y : x, y: number(x) ? x : y, plot: 'Dot plot' }
 }
 export function plotFor(data, axes, prev = {}) {
-  const { method, x, y } = mapping(data, axes)
+  const { method, x, y, plot } = mapping(data, axes)
   // Clearing the last axis also removes every assignment that depends on a plot.
   const view = hasAxis(axes) ? prev : {}
   return {
     ...setup(data, method, prev),
-    ...visualRoles(data, view),
-    // Retain worksheet-wide and explicitly named column summaries when the plot changes.
-    ...(prev.individual?.keys.length &&
-      prev.individual.scope !== 'axes' && { individual: prev.individual }),
+    ...visualRoles(data, view, plot),
+    plot,
     x,
     y,
     axes,
@@ -141,7 +139,10 @@ export function plotLabels(c, d) {
     if (!assigned(index)) continue
     const input =
       simulated ||
-      (role === 'x' && (derived || d?.type === 'Fitted vs. observed')) ||
+      (role === 'x' &&
+        (derived ||
+          d?.type === 'Fitted vs. observed' ||
+          (d?.barCategory && d.barCategory.column !== index))) ||
       (role === 'y' && (derived || stacked))
     if (input) sources[role] = index
     else edges[role] = index

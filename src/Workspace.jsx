@@ -32,7 +32,7 @@ import { Results, Interpretation, Settings } from './Results.jsx'
 import { useColumnDrag } from './useColumnDrag.js'
 import { facetsOf, placeFacet } from './facets.js'
 import { axesOf, hasAxis, place, plotFor, studyFor, visualRoles } from './axes.js'
-import { channels, encodingError } from './encodings.js'
+import { channels, encodingError, usesBars } from './encodings.js'
 import { Explore, Calculation, ModelStatistics } from './Explore.jsx'
 import { plotGuide } from './statistics.js'
 import { summarySelection } from './summaryTables.js'
@@ -372,7 +372,7 @@ export function Workspace({
       return
     } else if (role === 'row' || role === 'col' || channels.includes(role)) {
       const facet = role === 'row' || role === 'col'
-      const warning = !facet && encodingError(data, role, i)
+      const warning = !facet && encodingError(data, role, i, currentPlot(a))
       if (warning) return notify(warning)
       const diff = facet ? { facets: placeFacet(facets, role, i) } : { [role]: i }
       if (i === (facet ? facets[role] : c[role])) return
@@ -489,7 +489,9 @@ export function Workspace({
                 }[hover] + ' · Enter to drop'
               : blank
                 ? 'Left for Y or down for X'
-                : 'Arrows for edges, C for color, S for size, H for shape'}{' '}
+                : usesBars(currentPlot(a))
+                  ? 'Arrows for edges, C for categorical color'
+                  : 'Arrows for edges, C for color, S for size, H for shape'}{' '}
             · Esc to cancel
           </div>
         )}
@@ -593,29 +595,29 @@ export function Workspace({
                     </div>
                   </div>
                 )}
-                {exploring ? (
-                  <Explore
-                    key={method + '-' + axes.x + '-' + axes.y + '-' + a.numeric}
-                    {...{ a, choose, update, indices, selected }}
-                    switchTo={(relationship) =>
-                      dispatch({ type: 'selectSummary', individualFirst: !relationship })
-                    }
-                    onFull={() => setFullSummary(true)}
-                  />
-                ) : (
-                  !error && (
-                    <Results
-                      {...{ a, update, indices, detail, selectedEntry, selectEntry, groupLabel }}
-                      onBack={back}
-                      settings={() => setSettings(true)}
-                    />
-                  )
-                )}
+                {exploring
+                  ? !blank && (
+                      <Explore
+                        key={method + '-' + axes.x + '-' + axes.y + '-' + a.numeric}
+                        {...{ a, choose, update, indices, selected }}
+                        switchTo={(relationship) =>
+                          dispatch({ type: 'selectSummary', individualFirst: !relationship })
+                        }
+                        onFull={() => setFullSummary(true)}
+                      />
+                    )
+                  : !error && (
+                      <Results
+                        {...{ a, update, indices, detail, selectedEntry, selectEntry, groupLabel }}
+                        onBack={back}
+                        settings={() => setSettings(true)}
+                      />
+                    )}
               </div>
             </div>
             {detail.r && !exploring && <Interpretation a={detail} update={update} />}
             {!exploring && <Calculation {...{ a, choose }} />}
-            {selected && fullSummary && (
+            {!blank && selected && fullSummary && (
               <Modal className="report" title="Full summary" onClose={() => setFullSummary(false)}>
                 <SampleTables {...{ a, indices }} full />
               </Modal>
