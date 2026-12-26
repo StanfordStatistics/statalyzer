@@ -8,6 +8,7 @@ import { hasAxis, plotLabels, visualRoles } from './axes.js'
 import { StyleTargets, StyleKeys } from './PointStyles.jsx'
 import { Plot } from './Plot.jsx'
 import { plotData } from './plotData.js'
+import { selectEstimate } from './intervals.js'
 import { summaryLabels } from './plotSummaries.js'
 import { color } from './plotlyTheme.js'
 export function plotTypes(a) {
@@ -380,7 +381,7 @@ export function Chart(props) {
       interval.individual && individual
         ? { individual: { ...individual, active: 'mean' } }
         : { stat: 'mean' }
-    props.update({ ...focus, interval })
+    props.update({ ...focus, interval: selectEstimate(props.a, props.a.c.interval, interval) })
   }
   return (
     <>

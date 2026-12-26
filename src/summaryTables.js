@@ -38,10 +38,19 @@ export function sampleTables(a, indices, full = false, proportions = a.c.proport
   const { individual, pair } = summarySelection(a)
   if (!individual.columns.length) return []
   const tables = []
+  // Use the same clickable means for a column comparison and an individual
+  // summary. A previously configured design can still supply a saved result.
+  const compareMeans =
+    !full && a.method === 'scatter' && !a.c.design && pair?.keys.includes('difference')
   if (pair) {
-    const keys = full ? [...pair.labels.keys()] : pair.keys
+    const keys = full
+      ? [...pair.labels.keys()]
+      : compareMeans
+        ? pair.keys.filter((k) => k !== 'difference')
+        : pair.keys
     if (full ? a.method !== 'counts' : keys.some((key) => !twoWayPercentages.has(key))) {
-      const table = analysisTable(a, indices, { full })
+      const source = compareMeans ? { ...a, c: { ...a.c, statistics: keys } } : a
+      const table = analysisTable(source, indices, { full })
       const independent = !full && keys.includes('difference') && a.c.design === 'independent'
       const title =
         a.method === 'scatter'
@@ -67,10 +76,15 @@ export function sampleTables(a, indices, full = false, proportions = a.c.proport
       }
     }
   }
-  if (individual.keys.length || (full && !pair)) {
+  if (compareMeans || individual.keys.length || (full && !pair)) {
     const keys = full ? [...individual.labels.keys()] : individual.keys
-    for (const table of individualTables(a, indices, individual.columns, keys))
-      tables.push({ ...table, individual: true })
+    const measures = compareMeans && !keys.includes('mean') ? ['mean', ...keys] : keys
+    for (const table of individualTables(a, indices, individual.columns, measures))
+      tables.push({
+        ...table,
+        individual: true,
+        ...(compareMeans && { title: 'Column means · Available values' }),
+      })
   }
   return tables
 }

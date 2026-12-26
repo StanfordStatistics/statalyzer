@@ -36,14 +36,14 @@ The plot defines the variables in both versions of Statistics. Students assign t
 
 The regular interface uses a checklist. In the [working preview](https://stanfordstatistics.github.io/statalyzer/?stats=quick), buttons show the available statistics directly. With bill length by species, **Mean & SD** gives a result for each species. Switch to **Individual variables** and choose **Mean & SD** again for the overall bill length. Both results can remain visible.
 
-![The Relationship view names the plotted pair. Mean and SD adds the mean and standard deviation for each species.](docs/statistics-preview.jpg)
+![Two clicked means are numbered in order. The panel below shows the difference and the 95% confidence interval.](docs/statistics-preview.jpg)
 
 | What the student sees | Available immediately | What follows |
 | --- | --- | --- |
 | Blank plot | Drop a variable on X or Y | The first chart reveals Statistics. |
 | Bill length | **Mean & SD** and **Five-number summary** | Click a mean to estimate it. Each button toggles its own marks and columns. |
 | Species | **Proportion (%)** | Each category gets one percentage. Click a percentage for an interval. |
-| Bill length by Species | **Mean & SD** and **Five-number summary** | The same choices now apply within species. Compare means or medians beneath the resulting table. |
+| Bill length by Species | **Mean & SD** and **Five-number summary** | Click two means to estimate their difference, or compare medians descriptively. |
 | Island and Species | **Proportion (%)** | Start **Within Species**. Change the denominator on the table or select two percentages for a difference. |
 | Body mass vs. Flipper length | **Correlation (r)** and **Regression line** | After fitting a line, request R², slope or intercept. Comparable measurements also offer **Mean difference**, which asks about pairing. |
 
@@ -63,8 +63,8 @@ Keep observations visible. On a histogram or scatterplot, give each selected var
 
 | Pair | Start with the pattern | Follow up |
 | --- | --- | --- |
-| Two categorical | A percentage table mirrors the heatmap with X in columns and Y in rows. Choose **Proportion (%)** and select the denominator above the table. | Check two percentages to see their difference in percentage points. The table clears the comparison if the denominator changes. |
-| Categorical and quantitative | Compare group means, medians and spreads. | Choose two groups for a difference in means or medians in the original units. Groups can have similar means and very different spreads. |
+| Two categorical | A percentage table mirrors the heatmap with X in columns and Y in rows. Choose **Proportion (%)** and select the denominator above the table. | Click two percentages to see the difference and interval in percentage points. The table clears the comparison if the denominator changes. |
+| Categorical and quantitative | Compare group means, medians and spreads. | Click two means for their difference and interval in the original units. Median comparisons remain descriptive. |
 | Two quantitative | Inspect the direction, shape and outliers on the scatterplot. Selecting a regression line adds its equation to the table. | Pearson’s r describes the direction and strength of a linear relationship. R² gives the fraction of variation in Y accounted for by the fitted line. |
 
 For example, with Species on X and Island on Y, 44 Adelie penguins were recorded on Biscoe. **Within Species** divides 44 by the 152 Adelie penguins (28.9%). **Within Island** divides the same 44 by the 168 penguins on Biscoe (26.2%). Naming the denominator helps students choose the percentage that answers their question.
@@ -73,7 +73,7 @@ Each plot’s summary shows the requested quantities. Edits and filters update t
 
 ### Comparing two percentages
 
-Each percentage has a checkbox for comparison and an underlined value for its own confidence interval. The boxes show the order of subtraction, 1 − 2. Selecting a pair calculates only the difference, using the original counts. An interval for the difference needs a separate click. This keeps a student’s attention on the row and column labels that identify the groups and outcomes.
+One click opens the individual interval. A second click in the same percentage table immediately compares the two estimates. The selected values carry numbered markers, and the result table repeats both values in subtraction order alongside their difference and confidence bounds. A student can trace both terms back to the source cells, even when the displayed percentages happen to be identical.
 
 The two cells must come from one table so that the definition of a percentage stays fixed. The row and column categories identify each cell even if the data are sorted. For categorical facets, colors or shapes, the same categories are compared separately within every observed combination.
 
@@ -83,7 +83,7 @@ The two cells must come from one table so that the definition of a percentage st
 
 ## Where inference begins
 
-Choosing **Mean and standard deviation** leaves the results descriptive. An underline identifies a value that supports an interval. Click the mean for one island to estimate its population mean, or click the difference between two islands to estimate the population difference. Both actions keep the observations, summary and comparison order on screen. The level starts at 95% and can be changed beside the result. One click on **×** closes the interval.
+Choosing **Mean and standard deviation** leaves the results descriptive. An underline identifies a value that supports an interval. Click the mean for one island to estimate its population mean. Click another island’s mean to estimate the first minus the second. Reversing the comparison updates both bounds. Clicking either selected value removes it and shows the remaining individual interval. The level starts at 95% and can be changed beside the result. One click on **×** clears the selection.
 
 A proportion is the mean of an indicator. A percentage in a two-way table therefore supports the same interaction. The interval identifies the event and the group used as its denominator. The app chooses the calculation from what the user clicked and, for two measurement columns, how the user said the samples were collected. It names the method with the result. Medians, quartiles and measures of spread stay descriptive.
 
@@ -138,7 +138,7 @@ Each categorical column mapped to a facet, color or shape contributes one groupi
 
 For example, put Sex on X and Body mass on Y. Adding Species as a facet repeats the comparison of the sexes within each species. Adding Island as color repeats the comparison within each observed species and island. The order of subtraction and the event for proportion comparisons stay fixed throughout. A group that lacks the observations needed for a fit or comparison retains its row with an explanation.
 
-The leading columns identify the groups. Each two-way table calculates percentages within its own group. Large sparse tables list only observed combinations. Clicking an estimate repeats its interval across those groups at the same confidence level. The clicked group appears first. Each interval has its own coverage level. The set of intervals has no simultaneous coverage guarantee.
+The leading columns identify the groups. Each two-way table calculates percentages within its own group. Large sparse tables list only observed combinations. Two clicks within one group repeat that comparison across groups, with the clicked group first. Two clicks in different groups compare those particular sets of rows. Each interval has its own coverage level. The set of intervals has no simultaneous coverage guarantee.
 
 **Download CSV** exports the table with all groups and the underlying numeric values. This is separate from **Code** and its companion CSV for reproducing a particular plot view.
 
@@ -146,16 +146,16 @@ The leading columns identify the groups. Each two-way table calculates percentag
 
 * **Pairing.** Two numeric columns can represent measurements on the same subjects or independent samples. A scatterplot alone cannot establish a match. For a mean difference, matched pairs use within-row differences and independent samples use each column’s available values. If there are no complete pairs, students can still summarize the columns individually.
 * **Comparability.** In the bundled data, subtracting millimeters from grams would make no sense. On imports, the app cannot reliably identify units or the meaning of a row. The comparison prompt asks the analyst to check both.
-* **Groups and events.** For three or more groups, choose the first group and the group to subtract. For proportions, check two percentages in a two-way table. The original percentages and subtraction order remain visible. Categorical color defines separate fits. Dropping quantitative headers into the model adds predictors to each fit.
+* **Groups and events.** Click the two means or percentages in subtraction order. The original estimates and their labels remain visible. A third click replaces the second estimate. Categorical color defines separate fits. Dropping quantitative headers into the model adds predictors to each fit.
 * **Study design.** A graph can expose outliers or nonlinearity. It cannot establish independence, sampling validity or random assignment. A student who searched for a striking result should describe it as exploratory. A planned study should specify the question and analysis before inspecting outcomes.
 
 ### Try it with the penguins
 
 1. Choose **Palmer Penguins**, drag **Species** to X and choose **Proportion (%)** under **Statistics**. Check that the percentages add up to about 100%. Open a new plot.
 2. Drag **Body mass (g)** to the left edge and **Sex** to the bottom. Choose **Mean and standard deviation** for body mass by sex.
-3. Select **Compare means**. The male − female difference is about 683 g. This comparison combines three species and cannot establish a causal effect.
+3. Click the male mean and then the female mean. The male − female difference is about 683 g. Its 95% Welch interval runs from 526 to 841 g. This comparison combines three species and cannot establish a causal effect.
 4. Drag **Species** to the top edge. Does the gap look larger or smaller than 683 g in each species? Use **Undo** to return to the combined sample.
-5. Click the underlined mean difference. The 95% Welch interval runs from 526 to 841 g. Change the level to 99% and describe how the interval changes.
+5. Change the level to 99% and describe how the interval changes. Reverse the comparison and explain what happens to the bounds.
 
 ## What to test with students
 

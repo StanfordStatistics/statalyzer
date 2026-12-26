@@ -153,17 +153,19 @@ function Help({ close }) {
         species live on each island, or <b>All pairs</b> for percentages of the entire table.
       </p>
       <p>
-        Check two cells in the same percentage table. The difference is the first percentage minus the
-        second, in percentage points. Use the arrows to reverse the order, or uncheck a cell to change
-        the comparison. Checking another cell replaces the second selection.
+        Click two percentages in the same table. The second click gives the difference in percentage
+        points and its confidence interval. Changing the denominator clears the comparison.
       </p>
       <p>
-        <b>One variable of each type.</b> Plot Body mass by Species and choose a summary. Select two
-        groups to compare their means or medians.
+        <b>One variable of each type.</b> Plot Body mass by Species and choose the mean and standard
+        deviation. Click two means to compare them. For a descriptive comparison of medians, choose the
+        five-number summary and <b>Compare medians</b>.
       </p>
       <p>
         <b>Two quantitative variables.</b> Choose <b>Correlation (r)</b> for linear association or{' '}
-        <b>Regression line</b> to draw the fitted line and see its equation.
+        <b>Regression line</b> to draw the fitted line and see its equation. For comparable measurements,
+        choose <b>Mean difference</b>, click the two means and specify whether rows are matched pairs or
+        the columns are independent samples.
       </p>
       <h3>Work with results</h3>
       <p>
@@ -172,11 +174,15 @@ function Help({ close }) {
       </p>
       <h3>Make a confidence interval</h3>
       <p>
-        Click an underlined mean, proportion or difference to see its two-sided confidence interval. You
-        can also click a mean marker on the plot. Click <b>95%</b> to change the confidence level. After
-        choosing <b>Compare means</b> or checking two percentages, click the resulting difference for its
-        interval. The interval follows the displayed order. The bars on the plot still show one standard
-        deviation on either side of the mean.
+        Click an underlined mean or percentage for its confidence interval. Click a second value of the
+        same kind for the interval on the difference, <b>1 − 2</b>. You can also click mean markers on
+        the plot. Use the arrows to reverse the order, click a third value to replace the second, or
+        click a selected value to remove it. Click <b>95%</b> to change the confidence level. The bars on
+        the plot still show one standard deviation on either side of the mean.
+      </p>
+      <p>
+        Two values from the same panel or color group repeat the comparison in each group. Two values
+        from different groups compare those specific groups.
       </p>
       <p>
         Mean intervals use the sample standard deviation. Separate groups use Welch’s method. For matched

@@ -1,7 +1,8 @@
 import { fmt } from './analysis.js'
 import { uniqueHeaders } from './analysisTables.js'
 import { meanInterval, proportionInterval } from './inference.js'
-import { availableColumn } from './sample.js'
+import { availableColumn, moments } from './sample.js'
+import { comparableMeans } from './statistics.js'
 import {
   percentageComparison,
   percentageLabel,
@@ -36,6 +37,14 @@ export function intervalTarget(a, table, column, row) {
   return { key }
 }
 
+// Include the clicked stratum in a cell's identity. A mean or percentage
+// can occur several times with identical labels in a faceted table.
+export function cellTarget(a, table, i, row) {
+  const target = intervalTarget(a, table, i, row)
+  if (!target) return null
+  return { ...target, focus: row.slice(0, a.strata?.columns.length ?? 0) }
+}
+
 export function sameEstimate(a, b) {
   return (
     !!a &&
@@ -48,9 +57,75 @@ export function sameEstimate(a, b) {
   )
 }
 
+function sameStratum(left, right) {
+  const a = left.focus ?? []
+  const b = right.focus ?? []
+  return a.length === b.length && a.every((v, i) => v === b[i])
+}
+
+function selectedCells(interval) {
+  return interval?.cells ?? (interval ? [interval] : [])
+}
+
+// A within-group question still makes sense after changing the grouping.
+// A comparison between two particular colors or facets loses its inputs.
+export function regroupInterval(interval) {
+  if (!interval) return interval
+  const { cells } = interval
+  if (cells && !sameStratum(...cells)) return null
+  const clearFocus = (cell) => ({ ...cell, focus: [] })
+  return cells ? { ...clearFocus(interval), cells: cells.map(clearFocus) } : clearFocus(interval)
+}
+
+export function selectionOrder(interval, target) {
+  return (
+    selectedCells(interval).findIndex(
+      (cell) => sameEstimate(cell, target) && (!cell.focus?.length || sameStratum(cell, target)),
+    ) + 1
+  )
+}
+
+export function canCompare(a, first, second) {
+  if (!first || !second || first.key !== second.key || first.individual !== second.individual)
+    return false
+  // A heading can refer to all strata, whereas a number identifies one row.
+  if (sameEstimate(first, second) && (!first.focus?.length || sameStratum(first, second))) return false
+  if (first.key === 'mean') {
+    if (first.variable === second.variable) return true
+    return a.method === 'scatter' && comparableMeans(a)
+  }
+  if (first.key === 'proportion') return first.variable === second.variable
+  return twoWayPercentages.has(first.key)
+}
+
+// A first click is already a complete request for a single interval. A second
+// compatible cell promotes it to an ordered comparison in the same undo step.
+export function selectEstimate(a, current, target) {
+  const cells = selectedCells(current)
+  const order = selectionOrder(current, target)
+  if (order) return cells.find((_, i) => i !== order - 1) ?? null
+  let first = cells[0]
+  if (!canCompare(a, first, target)) return target
+  if (!first.focus?.length && target.focus?.length) first = { ...first, focus: target.focus }
+  const pair = {
+    key: first.key === 'mean' ? 'meanDifference' : 'proportionDifference',
+    cells: [first, target],
+    individual: first.individual,
+    focus: first.focus,
+  }
+  if (comparesColumns(pair)) pair.design = current?.design ?? a.c.design
+  return pair
+}
+
+export function comparesColumns(target) {
+  const [left, right] = target?.cells ?? []
+  return !!left && left.variable !== right.variable && sameStratum(left, right)
+}
+
 // A heading is a shortcut only when it has an unambiguous meaning.
 // A column of group means needs a click on the specific group's estimate.
 export function estimateColumns(a, table, current) {
+  const selectedTargets = selectedCells(current)
   return table.keys.map((key, column) => {
     if (!eligible.has(key)) return null
     let first,
@@ -61,14 +136,61 @@ export function estimateColumns(a, table, current) {
       if (!target) continue
       first ??= target
       if (!sameEstimate(first, target)) multiple = true
-      if (sameEstimate(current, target)) selected = true
-      if (multiple && (selected || current?.key !== key)) break
+      if (selectedTargets.some((cell) => sameEstimate(cell, target))) selected = true
+      if (multiple && (selected || !selectedTargets.some((cell) => cell.key === key))) break
     }
     return first ? { single: multiple ? null : first, selected } : null
   })
 }
 
 const indicators = (values, event) => values.map((v) => Number(v === event))
+
+function comparison(a, target) {
+  const { cells } = target
+  const [left, right] = cells
+  const specs = cells.map((c) => specification(a, c))
+  const sample = (analysis, i) => specs[i].samples(analysis)[0]
+  // Selecting values in different facets or colors asks about those two
+  // disjoint sets of rows. A within-panel comparison repeats in each panel.
+  if (!sameStratum(left, right)) {
+    const { columns, entries } = a.strata ?? { columns: [], entries: [] }
+    const groups = cells.map((cell) => entries.find((e) => sameStratum(cell, { focus: e.values })))
+    const same = sameEstimate(left, right)
+    const names = cells.map((cell, i) =>
+      same ? cell.focus.join(' · ') : [...cell.focus, specs[i].label].join(' · '),
+    )
+    const by = columns.map((i) => a.data.columns[i].name).join(' × ')
+    return {
+      names,
+      label: [same && specs[0].label, by, names.join(' − ')].filter(Boolean).join(' · '),
+      across: true,
+      samples: () => groups.map((entry, i) => (entry ? sample(entry.analysis, i) : [])),
+    }
+  }
+  if (twoWayPercentages.has(left.key)) return percentageComparison(a, cells)
+  if (comparesColumns(target)) {
+    if (!['paired', 'independent'].includes(target.design)) return null
+    const paired = target.design === 'paired'
+    const names = cells.map((cell) => a.data.columns[cell.variable].name)
+    return {
+      names,
+      label: names.join(' − ') + (paired ? ' · Complete pairs' : ' · Independent samples'),
+      paired,
+      samples: (b) =>
+        cells.map(({ variable }) =>
+          paired ? b.points.map((p) => (variable === b.c.x ? p.x : p.y)) : availableColumn(b, variable),
+        ),
+    }
+  }
+  const shared = left.key === 'proportion'
+  const names = cells.map((cell) => (shared ? cell.outcome : cell.group))
+  return {
+    names,
+    shared,
+    label: (shared ? a.data.columns[left.variable].name : a.yName) + ' · ' + names.join(' − '),
+    samples: (b) => [sample(b, 0), sample(b, 1)],
+  }
+}
 
 // Reproduce the denominator of the clicked cell. Variable summaries use
 // available cells. Relationship summaries use pairs, except when the user
@@ -117,7 +239,9 @@ function specification(a, target, proportions) {
 }
 
 export function intervalTable(a, target, confidence = a.c.confidence, proportions = a.c.proportions) {
-  const { label, paired, shared, samples } = specification(a, target, proportions)
+  const spec = target.cells ? comparison(a, target) : specification(a, target, proportions)
+  if (!spec) return null
+  const { label, paired, shared, samples } = spec
   const percent = percentages.has(target.key)
   const difference = ['difference', 'meanDifference', 'proportionDifference'].includes(target.key)
   const unit = percent ? (difference ? ' (pp)' : ' (%)') : ''
@@ -134,23 +258,35 @@ export function intervalTable(a, target, confidence = a.c.confidence, proportion
         ? 'Welch’s t'
         : 'One-sample t'
   const level = fmt(100 * confidence, 4) + '%'
-  const { columns, entries } = a.strata ?? { columns: [], entries: [{ values: [], analysis: a }] }
+  const { columns, entries } = (!spec.across && a.strata) || {
+    columns: [],
+    entries: [{ values: [], analysis: a }],
+  }
   const prefix = columns.map((i) => a.data.columns[i].name)
+  const terms = target.cells
+    ? spec.names.map((name, i) => i + 1 + ' · ' + name + (percent ? ' (%)' : ''))
+    : []
   const headers = [
     ...prefix,
+    ...terms,
     measure + ' · ' + label + unit,
     level + ' lower' + unit,
     level + ' upper' + unit,
   ]
   const displayHeaders = [
     ...prefix,
+    ...terms,
     (difference ? 'Difference' : measure) + unit,
     'Lower' + unit,
     'Upper' + unit,
   ]
   // The selected proportion and the interval use the same display precision.
   // The CSV always retains the original numbers.
-  const keys = [...prefix.map(() => null), ...Array(3).fill(percent ? target.key : null)]
+  const keys = [
+    ...prefix.map(() => null),
+    ...terms.map(() => (percent ? 'proportion' : null)),
+    ...Array(3).fill(percent ? target.key : null),
+  ]
   const statuses = []
   const methods = []
   const rows = entries.map(({ values, analysis }) => {
@@ -160,7 +296,10 @@ export function intervalTable(a, target, confidence = a.c.confidence, proportion
       result = { status: difference && !paired ? 'Both groups need observations.' : 'No observations.' }
     else {
       try {
-        result = percent ? proportionInterval(data, confidence, shared) : meanInterval(data, confidence)
+        const values = paired && target.cells ? [data[0].map((v, i) => v - data[1][i])] : data
+        result = percent
+          ? proportionInterval(data, confidence, shared)
+          : meanInterval(values, confidence)
       } catch (error) {
         result = { status: error.message }
       }
@@ -168,7 +307,14 @@ export function intervalTable(a, target, confidence = a.c.confidence, proportion
     methods.push(result.ci ? (result.method ?? standard) : null)
     statuses.push(result.status ?? null)
     const scale = (value) => (value == null ? null : value * (percent ? 100 : 1))
-    return [...values, scale(result.estimate), scale(result.ci?.[0]), scale(result.ci?.[1])]
+    const estimates = terms.map((_, i) => (data[i].length ? scale(moments(data[i]).mean) : null))
+    return [
+      ...values,
+      ...estimates,
+      scale(result.estimate),
+      scale(result.ci?.[0]),
+      scale(result.ci?.[1]),
+    ]
   })
   const used = new Set(methods.filter(Boolean))
   if (used.size > 1) {
@@ -194,6 +340,7 @@ export function intervalTable(a, target, confidence = a.c.confidence, proportion
     measure,
     label,
     method,
+    ...(target.cells && { comparison: true, groupColumns: columns.length }),
     keys,
     headers: uniqueHeaders(headers),
     displayHeaders,

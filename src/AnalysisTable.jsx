@@ -133,16 +133,18 @@ export function ResultTable({
                     const label =
                       typeof value === 'number' && !keys?.[i] && /^p-value/i.test(headers[i])
                         ? prob(value)
-                        : fmt(value, table.comparison || percentages.has(keys?.[i]) ? 2 : 4)
+                        : fmt(
+                            value,
+                            percentages.has(keys?.[i]) ||
+                              (table.comparison && keys.includes('proportionDifference'))
+                              ? 2
+                              : 4,
+                          )
                     return (
                       <td
                         key={i}
                         title={typeof value === 'string' ? value : undefined}
-                        onClick={
-                          action?.check ??
-                          action?.run ??
-                          (canActivate(i) ? () => onActivate(keys[i]) : undefined)
-                        }
+                        onClick={action?.run ?? (canActivate(i) ? () => onActivate(keys[i]) : undefined)}
                         data-position={action?.order || undefined}
                         className={
                           action?.selected
@@ -156,45 +158,19 @@ export function ResultTable({
                                   : ''
                         }
                       >
-                        {action?.check && (
-                          <button
-                            className="cell-check"
-                            role="checkbox"
-                            aria-checked={!!action.order}
-                            aria-label={'Compare ' + label + '% · ' + action.cellName}
-                            aria-description={
-                              action.order === 1
-                                ? 'First percentage'
-                                : action.order === 2
-                                  ? 'Second percentage'
-                                  : undefined
-                            }
-                            data-order={action.order || undefined}
-                            title={
-                              action.order
-                                ? 'Remove selection ' + action.order
-                                : action.replace
-                                  ? 'Replace the second percentage'
-                                  : 'Select for comparison'
-                            }
-                          />
-                        )}
                         {action ? (
                           <button
                             className="estimate-link"
                             title={action.title}
                             aria-label={label + ' · ' + action.title}
                             aria-pressed={action.selected}
-                            onClick={
-                              action.check
-                                ? (e) => {
-                                    e.stopPropagation()
-                                    if (e.shiftKey) action.check()
-                                    else action.run()
-                                  }
-                                : undefined
-                            }
+                            aria-description={action.description}
                           >
+                            {action.order > 0 && (
+                              <span className="estimate-order" aria-hidden="true">
+                                {action.order}
+                              </span>
+                            )}
                             {label}
                           </button>
                         ) : selectEntry && !i ? (

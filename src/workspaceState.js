@@ -1,4 +1,5 @@
-import { short } from './analysis.js'
+import { groupingColumns, short } from './analysis.js'
+import { regroupInterval } from './intervals.js'
 import { axesOf, mapping, plotFor, retypePlot } from './axes.js'
 import { facetsOf } from './facets.js'
 
@@ -78,9 +79,18 @@ function removeColumn(data, c, index) {
     facets: { row: shift(facets.row), col: shift(facets.col) },
     extras: c.extras.filter((i) => i !== index).map(shift),
   }
-  if (c.interval?.variable != null) {
-    next.interval =
-      c.interval.variable === index ? null : { ...c.interval, variable: shift(c.interval.variable) }
+  if (c.interval) {
+    const shiftCell = (cell) =>
+      cell.variable == null ? cell : { ...cell, variable: shift(cell.variable) }
+    const { cells } = c.interval
+    next.interval = cells
+      ? { ...c.interval, cells: cells.map(shiftCell) }
+      : c.interval.variable === index
+        ? null
+        : shiftCell(c.interval)
+    if ([facets.row, facets.col, c.color, c.shape].includes(index)) {
+      next.interval = regroupInterval(next.interval)
+    }
   }
   if (axes.x === index || axes.y === index) return plotFor(data, next.axes, next)
   if (c.exploration) next.exploration = removeColumn(data, c.exploration, index)
@@ -99,6 +109,8 @@ function editDataset(dataset, data, removed) {
     else {
       c = retypePlot(data, plot.c, index)
       if (c.interval?.variable === index) c = { ...c, interval: null }
+      if (c.interval && groupingColumns(dataset.data, plot.c).join() !== groupingColumns(data, c).join())
+        c = { ...c, interval: regroupInterval(c.interval) }
     }
     return { ...plot, c, filters }
   })
@@ -176,8 +188,12 @@ function editWorkspace(state, action) {
       return updatePlot({ filters: action.filters })
     case 'replace':
       return updatePlot({ c: action.c })
-    case 'update':
-      return updatePlot({ c: { ...plot.c, ...action.diff } })
+    case 'update': {
+      const c = { ...plot.c, ...action.diff }
+      if (c.interval && groupingColumns(data, plot.c).join() !== groupingColumns(data, c).join())
+        c.interval = regroupInterval(c.interval)
+      return updatePlot({ c })
+    }
     default:
       return state
   }

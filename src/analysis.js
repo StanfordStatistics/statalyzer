@@ -413,10 +413,13 @@ export function analyze(data, c, indices, scope = {}) {
 }
 // Group source rows, not rendered marks. This preserves paired data, unmatched
 // cells, categories sharing a legend symbol, and observations on other pages.
-export function analyzeWorkspace(data, c, indices) {
-  const columns = uniq([c.facets?.row, c.facets?.col, c.color, c.shape]).filter(
+export function groupingColumns(data, c) {
+  return uniq([c.facets?.row, c.facets?.col, c.color, c.shape]).filter(
     (i) => data.columns[i]?.type === C,
   )
+}
+export function analyzeWorkspace(data, c, indices) {
+  const columns = groupingColumns(data, c)
   if (!columns.length) return analyze(data, c, indices)
   const a = analyze(data, c, indices, { frame: true })
   if (a.error && !eda.includes(c.method)) return a

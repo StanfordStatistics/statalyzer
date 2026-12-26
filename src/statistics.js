@@ -55,14 +55,12 @@ export function summaryLayers(keys) {
   return meanSd || fiveNumber ? { meanSd, fiveNumber } : null
 }
 
+export function comparableMeans(a) {
+  return !(a.data.sample && unit(a.xName) && unit(a.yName) && unit(a.xName) !== unit(a.yName))
+}
+
 function choices(a) {
   if (a.method === 'scatter') {
-    const comparable = !(
-      a.data.sample &&
-      unit(a.xName) &&
-      unit(a.yName) &&
-      unit(a.xName) !== unit(a.yName)
-    )
     const sections = [
       [
         'Relationship',
@@ -80,7 +78,7 @@ function choices(a) {
         ],
       ],
     ]
-    if (comparable) sections.push(['Compare means', [['difference', 'Mean difference']]])
+    if (comparableMeans(a)) sections.push(['Compare means', [['difference', 'Mean difference']]])
     return sections
   }
   if (a.method === 'grouped') return [['By group', quantitativeOptions]]

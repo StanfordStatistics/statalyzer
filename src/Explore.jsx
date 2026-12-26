@@ -167,35 +167,6 @@ export function ModelStatistics({ a, update }) {
   return <StatisticsMenu sections={[['Fitted model', options]]} keys={keys} onToggle={toggle} />
 }
 
-function Comparison({ a, update }) {
-  const { design } = a.c
-  const paired = design === 'paired'
-  const comparison = paired || design === 'independent'
-  const setDesign = (design) => update({ design })
-  return (
-    <div className="comparison-design">
-      <b>How are these measurements related?</b>
-      <p>Compare means only for quantities with the same units and meaning.</p>
-      <div className="study-options">
-        <button aria-pressed={paired} onClick={() => setDesign('paired')}>
-          <b>Matched pairs</b>
-          <span>One pair per row. Use complete pairs.</span>
-        </button>
-        <button aria-pressed={design === 'independent'} onClick={() => setDesign('independent')}>
-          <b>Independent samples</b>
-          <span>Separate groups. Use all available cells.</span>
-        </button>
-      </div>
-      {comparison && (
-        <div className="stat-detail">
-          <p>
-            Difference in means · {short(a.yName)} − {short(a.xName)}
-          </p>
-        </div>
-      )}
-    </div>
-  )
-}
 function Outcome({ a, update, event }) {
   return (
     <Menu
@@ -215,23 +186,19 @@ function Outcome({ a, update, event }) {
     />
   )
 }
-function GroupStatistics({ a, update, selected, contrast }) {
+function MedianComparison({ a, update }) {
   const { c, groups } = a
-  const { keys, labels } = selected
-  const options = ['mean', 'median'].filter((key) => keys.includes(key))
-  const stat = options.includes(c.compare) ? c.compare : null
-  if (!options.length) return null
+  const stat = c.compare === 'median' ? 'median' : null
   const rows = groupRows(a, stat)
   const pair = c.summaryPair ?? (groups.length === 2 ? groups : [null, null])
   const compared = pair.map((g) => rows.find((row) => row.name === g))
   const valid = compared.every(Boolean) && pair[0] !== pair[1]
   const difference = !a.strata && stat && valid ? compared[0].value - compared[1].value : null
-  const metric = labels.get(stat)
   const result = !valid
     ? 'Choose two groups to compare'
     : a.strata
-      ? metric + ' difference in each group'
-      : metric + ' difference · ' + withUnit(difference, a.yName)
+      ? 'Median difference in each group'
+      : 'Median difference · ' + withUnit(difference, a.yName)
   function setGroup(i, name) {
     const next = [...pair]
     next[i] = name
@@ -276,40 +243,19 @@ function GroupStatistics({ a, update, selected, contrast }) {
                 </IconButton>
               )}
             </div>
-            {valid && contrast ? (
-              <button
-                className="estimate-link contrast-value"
-                title={contrast.title}
-                aria-pressed={contrast.selected}
-                onClick={contrast.run}
-              >
-                {result}
-              </button>
-            ) : (
-              <b>{result}</b>
-            )}
+            <b>{result}</b>
           </div>
         </div>
       )}
       {rows.length < 2 && <p>Choose a variable with two or more groups to compare them.</p>}
       {rows.length >= 2 && (
         <div className="stat-alternates">
-          {options.map((id) => (
-            <button
-              key={id}
-              className="link"
-              onClick={() =>
-                update({
-                  compare: stat === id ? null : id,
-                  stat: id,
-                  ...(c.interval?.key.endsWith('Difference') && { interval: null }),
-                })
-              }
-            >
-              {stat === id ? 'Hide comparison' : 'Compare ' + labels.get(id).toLowerCase() + 's'}{' '}
-              <LuChevronRight />
-            </button>
-          ))}
+          <button
+            className="link"
+            onClick={() => update({ compare: stat ? null : 'median', stat: 'median' })}
+          >
+            {stat ? 'Hide median comparison' : 'Compare medians'} <LuChevronRight />
+          </button>
         </div>
       )}
     </>
@@ -379,13 +325,16 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
     if (!id) return update({ ...toggleStatistic(a), individual: { keys: [] }, interval: null })
     const diff = showPair ? toggleStatistic(a, id) : { individual: toggleMeasures(individual, id) }
     const target = a.c.interval
-    if (target && Boolean(target.individual) === !showPair) {
-      const remaining = showPair ? diff.statistics : diff.individual.keys
+    if (target) {
+      const relationship = diff.statistics ?? pair?.keys ?? []
+      const remaining = target.individual ? (diff.individual?.keys ?? individual.keys) : relationship
       const measure =
-        target.key === 'proportionDifference'
+        target.cells?.[0].key ??
+        (target.key === 'proportionDifference'
           ? a.c.proportions?.[0]?.key
-          : target.key.replace(/Difference$/, '')
-      if (!remaining.includes(measure)) diff.interval = null
+          : target.key.replace(/Difference$/, ''))
+      const columnMean = target.individual && measure === 'mean' && relationship.includes('difference')
+      if (!remaining.includes(measure) && !columnMean) diff.interval = null
     }
     update(diff)
   }
@@ -397,18 +346,14 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
     a.r?.n >= 3 &&
     a.r.xStats.sd > 0 &&
     a.r.stats.sd > 0
-  function renderDetail(table, active, contrast) {
+  function renderDetail(table, active) {
     const measure = table.keys.find((key) => twoWayPercentages.has(key))
     const stat = measure ?? (table.keys.includes(active) ? active : null)
     return (
       <>
-        {stat === 'difference' ? (
-          <Comparison {...{ a, update }} />
-        ) : (
-          stat && <Description {...{ a, stat, table }} />
-        )}
-        {!table.individual && !measure && a.method === 'grouped' && (
-          <GroupStatistics {...{ a, update, contrast }} selected={pair} />
+        {stat && <Description {...{ a, stat, table }} />}
+        {!table.individual && a.method === 'grouped' && table.keys.includes('median') && (
+          <MedianComparison {...{ a, update }} />
         )}
       </>
     )
@@ -428,7 +373,7 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
         {showPair &&
           a.method === 'counts' &&
           ' · Columns show ' + a.xName + '. Rows show ' + a.yName + '.'}
-        {showPair && a.method === 'scatter' && ' · Uses rows with both measurements.'}
+        {showPair && a.method === 'scatter' && ' · Correlation and regression use complete pairs.'}
       </p>
     </div>
   )

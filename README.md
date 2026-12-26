@@ -34,7 +34,7 @@ The [Statalyzer project skill](.agents/skills/statalyzer/SKILL.md) describes the
 
 Open `dist/Statalyzer-preview.html` or add `?stats=quick` to the development URL. This edition uses the same worksheet and calculations with [a different set of controls below the plot](DESIGN.md#proposal-for-simpler-statistics). The regular edition keeps the checklist.
 
-Choose **Palmer Penguins**. Drag **Species** to X and **Bill length (mm)** to Y. Under **Statistics for Bill length (mm) by Species**, click **Mean & SD**. Click a mean for a confidence interval or **Five-number summary** to add box plots. Click a selected button again to remove its table columns and marks. Switch to **Individual variables** for the overall mean of bill length or the proportion of each species. The grouped result stays available.
+Choose **Palmer Penguins**. Drag **Species** to X and **Bill length (mm)** to Y. Under **Statistics for Bill length (mm) by Species**, click **Mean & SD**. Click one mean for its interval or two means for the interval on their difference. **Five-number summary** adds box plots. Click a selected button again to remove its table columns and marks. Switch to **Individual variables** for the overall mean of bill length or the proportion of each species. The grouped result stays available.
 
 ## Try the interface
 
@@ -68,24 +68,26 @@ Choose **Palmer Penguins**. Drag **Species** to X and **Bill length (mm)** to Y.
 | Variables | What to try in **Statistics** → **Relationship** |
 | --- | --- |
 | Two categorical | Put **Species** on X and **Island** on Y. The two-way table has species in columns and islands in rows. Choose **Proportion (%)**. The table starts **Within Species** (each column). Switch to **Within Island** (each row) or **All pairs** in the table header. |
-| Categorical and quantitative | Put **Sex** on X and **Body mass (g)** on Y. Compare means, medians and spreads by group. Choose **Compare means** or **Compare medians** for a difference. |
+| Categorical and quantitative | Put **Sex** on X and **Body mass (g)** on Y. Choose **Mean and standard deviation** and click two means for their difference and confidence interval. The five-number summary also offers **Compare medians** for a descriptive difference. |
 | Two quantitative | Put **Flipper length (mm)** on X and **Body mass (g)** on Y. Choose Pearson correlation or R². **Regression line** draws the least-squares line and shows its equation. You can request the slope and intercept separately. |
 
 Each selection updates the tables immediately. Uncheck a measure to remove it or use **Clear all**. **Full table** shows a broader summary of the same axes on request. Changing an axis clears the selected statistics and intervals for that plot.
 
 ### Compare two percentages
 
-With **Species** on X and **Island** on Y, choose **Proportion (%)** and leave **Within Species** selected. Check the boxes for Biscoe and Dream in the Adelie column. The table numbers the selections in click order. It subtracts the second percentage from the first using unrounded values, giving **28.95% − 36.84% = −7.89 percentage points**. The arrows reverse the order. Uncheck a cell to remove it, or check a third to replace the second selection.
+With **Species** on X and **Island** on Y, choose **Proportion (%)** and leave **Within Species** selected. Click **28.95** for Biscoe in the Adelie column. Its own interval appears. Click **36.84** for Dream in that same column. The comparison shows **28.95% − 36.84% = −7.89 percentage points**, with a 95% interval of **−20.73 to 4.94 percentage points**. The calculations use unrounded values.
 
-Click the underlined **−7.89** for the interval on the difference. Click either original percentage for its own interval. The comparison and interval each have a CSV download. A comparison repeats for every categorical grouping. Changing the denominator clears the comparison and its interval.
+The numbers 1 and 2 mark the subtraction order. Use the arrows to reverse it. Click a selected value to remove it, or click a third value to replace the second. Changing the denominator clears the comparison. With a single categorical variable you can also click two of its category percentages.
 
 ### Confidence intervals
 
-Click a mean marker on the plot or an underlined mean, proportion or difference in the table. The two-sided interval opens below the table. Click **95%** to change the level or choose **Custom…** and enter a percentage. Clicking another estimate switches the interval. Closing it leaves the summary and plot intact. The plot’s bars still indicate one sample standard deviation.
+Click one underlined mean or percentage for a two-sided confidence interval. Click another in the same table for the difference and its interval. Mean markers on the plot work the same way. Click **95%** to change the level or choose **Custom…** and enter a percentage. **Download CSV** in the comparison panel saves both estimates, the difference and both limits. Closing the panel clears the selection. The plot’s bars still indicate one sample standard deviation.
 
-For example, drag **Island** to X and **Bill length (mm)** to Y. Choose **Mean and standard deviation**. Click **38.951** to get the 95% interval for the Torgersen mean, about 38.10 to 39.80 mm. To estimate a difference, choose **Compare means**, select Torgersen and Biscoe, then click the difference. Its 95% interval runs from −7.42 to −5.19 mm. Reversing the order changes both bounds.
+For example, drag **Island** to X and **Bill length (mm)** to Y. Choose **Mean and standard deviation**. Click **38.951** for Torgersen, then **45.2575** for Biscoe. The difference is −6.31 mm, with a 95% Welch interval from −7.42 to −5.19 mm. Reversing the order reverses the signs and exchanges the bounds.
 
-You can also click a percentage in a two-way table. The denominator follows the selected row, column or total. Categorical facets, colors and shapes repeat that estimate within each observed combination. The clicked combination appears first. These are individual intervals without a simultaneous coverage adjustment.
+For two comparable measurement columns, choose **Mean difference** or use **Individual variables** and **Mean and standard deviation**. Click the two means in subtraction order. Choose **Matched pairs** to analyze within-row differences on complete pairs, or **Independent samples** to use each column’s available observations. The comparison displays the means for the chosen design.
+
+Selecting two cells within the same categorical facet, color and shape combination repeats the comparison within each combination. Selecting cells from different combinations compares those two groups directly. Intervals use the selected confidence level individually, without a simultaneous coverage adjustment.
 
 For a fitted line, choose **Fit regression model** for predictions and residuals. Drop quantitative headers into the predictor area to add predictors. Use the back arrow to return to the sample statistics.
 

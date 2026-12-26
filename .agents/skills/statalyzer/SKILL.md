@@ -20,7 +20,9 @@ Consult [README.md](../../../README.md) for the current workflows and [DESIGN.md
 
 Use Node 24 and `npm ci` in a clean checkout. Run `npm test` and `npm run build`. The build replaces `dist/`, so keep user exports elsewhere. Use `npm run preview` to test the generated site.
 
-Start with an empty workspace and choose Palmer Penguins. Check that Statistics appears only after assigning an axis and offers summaries of the plotted variables. Drag Species to X and Bill length (mm) to Y, select the mean and standard deviation, and click the Adelie mean for an interval. Duplicate the plot, filter the copy, and return to the original. The original should still contain all three species and its interval.
+Start with an empty workspace and choose Palmer Penguins. Check that Statistics appears only after assigning an axis and offers summaries of the plotted variables. Drag Species to X and Bill length (mm) to Y, select the mean and standard deviation, and click the Adelie mean for an interval. Click the Gentoo mean for the interval on Adelie minus Gentoo. Check that reversing the comparison exchanges and negates both bounds. Duplicate the plot, filter the copy, and return to the original. The original should still contain all three species and its interval.
+
+For percentages, put Species on X and Island on Y. Select Proportion (%) and click Biscoe then Dream within Adelie. The second click should show a difference of −7.89 percentage points and its confidence interval. Changing the denominator should clear both selections. Verify that the comparison CSV includes the two estimates, difference and bounds.
 
 In another plot, put Bill length (mm) on X and Species on Color. Check that the histograms overlap with shared bin boundaries. Replace X with Island to check grouped bars. Both charts should offer only categorical Color in the center. Switch a histogram to a dot plot to check Size and Shape.
 
