@@ -1140,6 +1140,22 @@ input[type='range'] {
   justify-content: space-between;
   gap: 6px;
 }
+.save-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.save-columns span {
+  margin-right: auto;
+}
+.results .save-columns .btn {
+  margin: 6px 0;
+}
 .result-actions .view-output:only-child {
   width: 100%;
 }

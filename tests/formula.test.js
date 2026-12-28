@@ -1,0 +1,143 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { parseCSV } from '../src/data.js'
+import { summary } from '../src/analysis.js'
+import { aliasFor, evaluateFormula } from '../src/formula.js'
+import { formulaColumn } from '../src/column.js'
+import { moments } from '../src/sample.js'
+
+const penguins = parseCSV(readFileSync(new URL('../src/penguins.csv', import.meta.url), 'utf8'))
+const data = parseCSV('Bill length (mm),Depth,Species\n2,1,A\n4,,B\n8,3,A\n0,2,B')
+const run = (text, d = data) => evaluateFormula(d, text)
+const first = (text, d = data) => run(text, d).values[0]
+const close = (a, b, eps = 1e-12) => assert.ok(Math.abs(a - b) <= eps, a + ' ≠ ' + b)
+
+test('operators follow the usual precedence and associativity', () => {
+  close(first('depth * 0 + 2+3*4^2'), 50)
+  close(first('depth * 0 - 2^2'), -4)
+  close(first('depth * 0 + 2^3^2'), 512)
+  close(first('depth * 0 + (1+2)*3'), 9)
+  close(first('depth * 0 + 2^-1'), 0.5)
+  close(first('depth ** 2 − 1 × 3'), -2)
+  close(first('2 * depth - bill_length_mm'), 0)
+})
+
+test('aliases, exact names and backtick names reach the same column', () => {
+  assert.equal(aliasFor('Bill length (mm)'), 'bill_length_mm')
+  assert.deepEqual(run('bill_length_mm').values, [2, 4, 8, 0])
+  assert.deepEqual(run('`Bill length (mm)`').values, [2, 4, 8, 0])
+  assert.deepEqual(run('Depth + 0').values, [1, null, 3, 2])
+  assert.deepEqual(run('DEPTH').values, [1, null, 3, 2])
+})
+
+test('mistakes give readable errors', () => {
+  const twins = parseCSV('Size (cm),Size cm\n1,2')
+  assert.throws(() => run('size_cm', twins), /backticks/)
+  close(first('`Size cm` * 2', twins), 4)
+  assert.throws(() => run('bill_width'), /Unknown variable ‘bill_width’ at character 1/)
+  assert.throws(() => run('species + 1'), /‘Species’ is categorical/)
+  assert.throws(() => run('depth + 1)'), /Unexpected ‘\)’ at character 10/)
+  assert.throws(() => run('(depth + 1'), /closing ‘\)’/)
+  assert.throws(() => run('depth +'), /ends unexpectedly/)
+  assert.throws(() => run('   '), /Enter a formula/)
+  assert.throws(() => run('2 + 3'), /at least one variable/)
+  assert.throws(() => run('foo(depth)'), /Unknown function ‘foo’/)
+  assert.throws(() => run('`Depth'), /Close the backtick/)
+  assert.throws(() => run('log(depth, 2)'), /one argument/)
+})
+
+test('functions, constants and undefined results', () => {
+  const d = parseCSV('X\n4\n0\n-1\n')
+  close(first('log(x)', d), Math.log(4))
+  close(first('ln(x)', d), Math.log(4))
+  close(first('log10(x * 25)', d), 2)
+  close(first('exp(x)', d), Math.exp(4))
+  close(first('sqrt(x)', d), 2)
+  close(run('abs(x)', d).values[2], 1)
+  close(first('x * pi', d), 4 * Math.PI)
+  assert.deepEqual(run('log(x)', d), { values: [Math.log(4), null, null], missing: 0, invalid: 2 })
+  assert.deepEqual(run('sqrt(x)', d), { values: [2, 0, null], missing: 0, invalid: 1 })
+  assert.equal(run('1 / x', d).invalid, 1)
+  assert.deepEqual(run('depth + 1'), { values: [2, null, 4, 3], missing: 1, invalid: 0 })
+})
+
+test('summaries use every defined row and act as constants', () => {
+  const { mean, sd } = moments(penguins.rows.map((r) => r[5]).filter((v) => v != null))
+  const standardized = penguins.rows.map((r) => (r[5] == null ? null : (r[5] - mean) / sd))
+  const formula = run('(body_mass_g - mean(body_mass_g)) / sd(body_mass_g)', penguins).values
+  formula.forEach((v, i) => (v == null ? assert.equal(standardized[i], null) : close(v, standardized[i], 1e-9)))
+
+  assert.deepEqual(run('mean(depth)').values, [2, 2, 2, 2])
+  close(first('mean((depth - mean(depth))^2)'), 2 / 3)
+  close(first('mean(log(bill_length_mm))'), (Math.log(2) + Math.log(4) + Math.log(8)) / 3)
+  assert.throws(() => run('sd(x)', parseCSV('X\n1\n')), /at least 2 values/)
+
+  const stats = summary(penguins.rows.map((r) => r[2]).filter((v) => v != null))
+  close(first('median(bill_length_mm)', penguins), stats.median)
+  close(first('quantile(bill_length_mm, 0.25)', penguins), stats.q1)
+  close(first('quantile(bill_length_mm, 1 - 0.25)', penguins), stats.q3)
+  close(first('min(bill_length_mm)', penguins), stats.min)
+  close(first('max(bill_length_mm)', penguins), stats.max)
+  close(first('quantile(bill_length_mm, 0)', penguins), stats.min)
+  close(first('quantile(bill_length_mm, 1)', penguins), stats.max)
+  assert.throws(() => run('quantile(depth, 1.5)'), /between 0 and 1/)
+  assert.throws(() => run('quantile(depth, depth)'), /cannot depend on a row/)
+  assert.throws(() => run('quantile(depth)'), /quantile\(expression, q\)/)
+  assert.throws(() => run('mean(depth, 2)'), /one argument/)
+})
+
+test('formula columns are appended without changing the source data', () => {
+  const original = structuredClone(penguins)
+  const { data: next, invalid } = formulaColumn(penguins, '2 * bill_depth_mm - bill_length_mm', 'Shape index')
+  assert.deepEqual(penguins, original)
+  assert.equal(invalid, 0)
+  assert.deepEqual(next.columns.at(-1), { name: 'Shape index', type: 'number' })
+  close(next.rows[0].at(-1), 2 * 18.7 - 39.1, 1e-9)
+  penguins.rows.forEach((row, i) => {
+    if (row[2] == null || row[3] == null) assert.equal(next.rows[i].at(-1), null)
+  })
+  assert.throws(() => formulaColumn(penguins, 'log(body_mass_g - 1e6)', 'x'), /every row/)
+  assert.throws(() => formulaColumn(penguins, 'body_mass_g', 'species'), /already has that name/)
+})
+
+test('comparisons give 1 or 0 and bind more loosely than arithmetic', () => {
+  assert.deepEqual(run('depth > 1').values, [0, null, 1, 1])
+  assert.deepEqual(run('depth >= 2').values, [0, null, 1, 1])
+  assert.deepEqual(run('depth < 2').values, [1, null, 0, 0])
+  assert.deepEqual(run('depth <= 2').values, [1, null, 0, 1])
+  assert.deepEqual(run('depth == 2').values, [0, null, 0, 1])
+  assert.deepEqual(run('depth != 2').values, [1, null, 1, 0])
+  assert.deepEqual(run('depth ≥ 2').values, run('depth >= 2').values)
+  assert.deepEqual(run('depth ≠ 2').values, run('depth != 2').values)
+  assert.deepEqual(run('2 * depth > bill_length_mm').values, [0, null, 0, 1])
+  assert.deepEqual(run('(depth > 1) * (depth < 3)').values, [0, null, 0, 1])
+  assert.deepEqual(run('bill_length_mm * (depth > 1)').values, [0, null, 8, 0])
+  close(first('mean(bill_length_mm > 3)'), 0.5)
+  assert.deepEqual(run('log(bill_length_mm) > 0'), { values: [1, 1, 1, null], missing: 0, invalid: 1 })
+  assert.throws(() => run('1 < depth < 3'), /two values at a time/)
+  assert.throws(() => run('depth = 2'), /Use == to test equality, at character 7/)
+  assert.throws(() => run('depth ! 2'), /Unexpected ‘!’/)
+})
+
+test('categorical variables can be compared with quoted text', () => {
+  const d = parseCSV('Species,Island,Mass\nAdelie,Dream,3\nGentoo,Biscoe,5\n,Dream,4\nAdelie,Biscoe,6')
+  assert.deepEqual(run('species == "Adelie"', d).values, [1, 0, null, 1])
+  assert.deepEqual(run("species != 'Adelie'", d).values, [0, 1, null, 0])
+  assert.deepEqual(run('species == “Adelie”', d).values, [1, 0, null, 1])
+  assert.deepEqual(run('"Adelie" == species', d).values, [1, 0, null, 1])
+  assert.deepEqual(run('mass * (island == "Dream")', d).values, [3, 0, 4, 0])
+  assert.deepEqual(run('(species == "Adelie") * (island == "Biscoe")', d).values, [0, 0, null, 1])
+  close(first('mean(species == "Adelie")', d), 2 / 3)
+  assert.deepEqual(run('species == island', d).values, [0, 0, null, 0])
+  assert.throws(() => run('species == "adelie"', d), /Did you mean "Adelie"\? Text comparisons match case/)
+  assert.throws(() => run('species == "Emperor"', d), /does not occur in ‘Species’\. Values include "Adelie", "Gentoo"/)
+  assert.throws(() => run('species == 1', d), /Put the value in quotes/)
+  assert.throws(() => run('mass == "3"', d), /‘Mass’ is quantitative/)
+  assert.throws(() => run('species > "Adelie"', d), /‘Species’ is categorical/)
+  assert.throws(() => run('species', d), /Compare text with == or !=/)
+  assert.throws(() => run('mass + "x"', d), /Text in quotes at character 8/)
+  assert.throws(() => run('species == "Adelie', d), /Close the text in quotes that starts at character 12/)
+  const coded = parseCSV('Code\n007\n010')
+  assert.deepEqual(run('code == "007"', coded).values, [1, 0])
+})

@@ -14,6 +14,8 @@ Consult [README.md](../../../README.md) for the current workflows and [DESIGN.md
 - `src/axes.js` separates physical axes from statistical roles. For a grouped analysis, the measurement can be on either axis. Check both orientations.
 - `src/analysis.js` partitions by observed combinations of categorical facets, color, and shape. Compare the plotted guides, tables, intervals, and CSV export for the same filtered rows. Round only for display.
 - Both Statistics interfaces share the analysis logic. Use `?stats=quick` to exercise the direct buttons alongside the default checklist. New summaries should appear only after selection.
+- `src/column.js` builds saved columns (formulas, residuals, fitted values). They hold fixed values. Residuals are placed by `point.i` through `regressionDiagnostics`, so check a filtered, grouped fit.
+- `src/formula.js` parses formulas by recursive descent, never with `eval`. Summary functions use every row of the dataset, ignoring plot filters, and `median`/`quantile` share `quantileOf` with the five-number summary.
 - If the plot changes, check the corresponding Python and R recipes, the downloaded plot data, and the self-contained Python figure.
 
 ## Check a change

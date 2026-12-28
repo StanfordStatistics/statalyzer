@@ -23,8 +23,14 @@ import {
   LuX,
 } from 'react-icons/lu'
 import { coerceValue, importGoogleSheet, parseCSV, toCSV } from './data.js'
-import { renameColumn, toggleColumnType, validColumnName } from './column.js'
-import { buckets, frequencies } from './analysis.js'
+import {
+  formulaColumn,
+  renameColumn,
+  toggleColumnType,
+  validColumnName,
+} from './column.js'
+import { buckets, fmt, frequencies } from './analysis.js'
+import { aliasFor, evaluateFormula } from './formula.js'
 import { DatasetIcon, Menu, Modal, Type, IconButton, download, dragKey } from './ui.jsx'
 import './data.css'
 
@@ -38,59 +44,253 @@ const dimensions = (data) =>
   count(data.columns.length) +
   (data.columns.length === 1 ? ' variable' : ' variables')
 
+const addModes = [
+  ['empty', 'Empty'],
+  ['formula', 'Formula'],
+]
+
+// Prefer a short alias when it is unambiguous and can be typed as a name.
+function formulaReference(columns, index) {
+  const alias = aliasFor(columns[index].name)
+  const unique = columns.filter((col) => aliasFor(col.name) === alias).length === 1
+  return unique && /^[\p{L}_]/u.test(alias) ? alias : '`' + columns[index].name + '`'
+}
+
+function FormulaPreview({ data, formula }) {
+  const result = useMemo(() => {
+    if (!formula.trim()) return null
+    try {
+      return evaluateFormula(data, formula)
+    } catch (error) {
+      return { error: error.message }
+    }
+  }, [data, formula])
+  if (!result) return null
+  if (result.error)
+    return (
+      <p className="ds-formula-preview ds-formula-error" role="status">
+        {result.error}
+      </p>
+    )
+  const { values, missing, invalid } = result
+  const computed = values.length - missing - invalid
+  const sample = values
+    .filter((v) => v != null)
+    .slice(0, 3)
+    .map((v) => fmt(v, 4))
+  return (
+    <p className="ds-formula-preview" role="status">
+      Computed for {count(computed)} {computed === 1 ? 'row' : 'rows'}
+      {sample.length > 0 && ', starting ' + sample.join(', ') + (computed > 3 ? '…' : '')}.
+      {missing > 0 && ' ' + count(missing) + ' left blank: missing inputs.'}
+      {invalid > 0 &&
+        ' ' + count(invalid) + ' left blank: undefined (e.g. log of a nonpositive value or division by zero).'}
+    </p>
+  )
+}
+
 function AddColumnDialog({ data, onSave, onClose }) {
+  const numeric = data.columns.map((col, i) => (col.type === 'number' ? i : -1)).filter((i) => i >= 0)
+  const categorical = data.columns.map((col, i) => (col.type === 'number' ? -1 : i)).filter((i) => i >= 0)
+  const [mode, setMode] = useState('empty')
+  const [formula, setFormula] = useState('')
   const [name, setName] = useState('')
+  const [named, setNamed] = useState(false)
   const [type, setType] = useState('number')
   const [error, setError] = useState('')
+  const formulaInput = useRef()
+  const suggest = (op, text = formula) => {
+    if (!named) setName(op === 'formula' ? text.trim() : '')
+  }
+  const editFormula = (text) => {
+    setFormula(text)
+    suggest('formula', text)
+    setError('')
+  }
+  function insert(index) {
+    const input = formulaInput.current
+    // A categorical variable needs a quoted value. Leave the cursor inside the quotes.
+    const text = data.columns[index].type !== 'number'
+    const token = formulaReference(data.columns, index) + (text ? ' == ""' : '')
+    const startAt = input?.selectionStart ?? formula.length
+    const endAt = input?.selectionEnd ?? formula.length
+    const cursor = startAt + token.length - (text ? 1 : 0)
+    editFormula(formula.slice(0, startAt) + token + formula.slice(endAt))
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(cursor, cursor)
+    })
+  }
   function submit(e) {
     e.preventDefault()
-    let label
     try {
-      label = validColumnName(data.columns, data.columns.length, name)
+      if (mode === 'formula') {
+        const { data: next, invalid } = formulaColumn(data, formula, name)
+        return onSave(
+          next,
+          true,
+          invalid
+            ? count(invalid) +
+                (invalid === 1 ? ' row was' : ' rows were') +
+                ' left blank because the formula is undefined there.'
+            : '',
+        )
+      }
+      const label = validColumnName(data.columns, data.columns.length, name)
+      onSave({
+        ...data,
+        columns: [...data.columns, { name: label, type }],
+        rows: data.rows.map((row) => [...row, null]),
+      })
     } catch (error) {
-      return setError(error.message)
+      setError(error.message)
     }
-    onSave({
-      ...data,
-      columns: [...data.columns, { name: label, type }],
-      rows: data.rows.map((row) => [...row, null]),
-    })
   }
   return (
     <Modal className="ds-dialog" title="Add variable" onClose={onClose}>
       <form className="ds-form" onSubmit={submit}>
+        <fieldset>
+          <legend>Values</legend>
+          <div className="ds-types">
+            {addModes.map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                className="btn"
+                aria-pressed={value === mode}
+                disabled={value !== 'empty' && !data.columns.length}
+                onClick={() => {
+                  setMode(value)
+                  suggest(value)
+                  setError('')
+                  if (value === 'formula') requestAnimationFrame(() => formulaInput.current?.focus())
+                }}
+              >
+                {label}
+                {mode === value && <LuCheck />}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {mode === 'formula' && (
+          <>
+            <label>
+              Formula
+              <input
+                ref={formulaInput}
+                className="field ds-formula"
+                value={formula}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={
+                  numeric.length > 1
+                    ? '2 * ' +
+                      formulaReference(data.columns, numeric[1]) +
+                      ' - ' +
+                      formulaReference(data.columns, numeric[0])
+                    : numeric.length
+                      ? 'log(' + formulaReference(data.columns, numeric[0]) + ')'
+                      : formulaReference(data.columns, 0) + ' == "…"'
+                }
+                onChange={(e) => editFormula(e.target.value)}
+              />
+            </label>
+            <label>
+              Insert variable
+              <select
+                className="field"
+                value=""
+                onChange={(e) => e.target.value !== '' && insert(+e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a variable
+                </option>
+                {[
+                  ['Quantitative', numeric],
+                  ['Categorical (compare with text)', categorical],
+                ].map(
+                  ([label, list]) =>
+                    list.length > 0 && (
+                      <optgroup key={label} label={label}>
+                        {list.map((i) => (
+                          <option key={i} value={i}>
+                            {data.columns[i].name} → {formulaReference(data.columns, i)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ),
+                )}
+              </select>
+            </label>
+            <FormulaPreview data={data} formula={formula} />
+            <details className="ds-formula-help">
+              <summary>Operators and functions</summary>
+              <p>
+                <code>+ − * / ^</code> and parentheses. <code>log</code> (natural), <code>log10</code>,{' '}
+                <code>exp</code>, <code>sqrt</code>, <code>abs</code> and <code>pi</code>.
+              </p>
+              <p>
+                <code>&lt; &lt;= &gt; &gt;= == !=</code> give 1 when true and 0 when false. For
+                example, <code>mean(body_mass_g &gt; 4000)</code> is a proportion and{' '}
+                <code>(x &gt; 1) * (x &lt; 3)</code> requires both.
+              </p>
+              <p>
+                Compare a categorical variable with text in quotes using <code>==</code> or{' '}
+                <code>!=</code>, e.g. <code>species == "Adelie"</code> or{' '}
+                <code>body_mass_g * (sex == "female")</code>. Text matches case exactly.
+              </p>
+              <p>
+                <code>mean</code>, <code>sd</code>, <code>min</code>, <code>max</code>,{' '}
+                <code>median</code> and <code>quantile(x, q)</code> summarize every row where their
+                argument is defined, including rows hidden by filters. For example,{' '}
+                <code>(x - mean(x)) / sd(x)</code> standardizes <code>x</code>.
+              </p>
+              <p>
+                Refer to a variable by its lowercase name with underscores or by its full name in
+                backticks. Rows with a missing input or an undefined result stay blank. The values are
+                saved and do not update if the data change later.
+              </p>
+            </details>
+          </>
+        )}
         <label>
           Variable name
           <input
             className="field"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value)
+              setNamed(true)
+              setError('')
+            }}
             placeholder="e.g. Height (cm)"
             onFocus={(e) => e.target.select()}
             autoFocus
           />
         </label>
-        <fieldset>
-          <legend>Variable type</legend>
-          <div className="ds-types">
-            {['number', 'category'].map((value) => (
-              <button
-                type="button"
-                key={value}
-                className="btn"
-                aria-pressed={value === type}
-                onClick={() => {
-                  setType(value)
-                  setError('')
-                }}
-              >
-                <Type col={{ type: value }} />
-                {value === 'number' ? 'Quantitative' : 'Categorical'}
-                {type === value && <LuCheck />}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        {mode === 'empty' && (
+          <fieldset>
+            <legend>Variable type</legend>
+            <div className="ds-types">
+              {['number', 'category'].map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  className="btn"
+                  aria-pressed={value === type}
+                  onClick={() => {
+                    setType(value)
+                    setError('')
+                  }}
+                >
+                  <Type col={{ type: value }} />
+                  {value === 'number' ? 'Quantitative' : 'Categorical'}
+                  {type === value && <LuCheck />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {error && (
           <div className="ds-error" role="alert">
             {error}
@@ -990,10 +1190,11 @@ export function DataView({
         <AddColumnDialog
           data={data}
           onClose={() => setColumnDialog(null)}
-          onSave={(next) => {
-            if (slice.length) setTarget({ row: slice[0], col: columns.length, edit: true })
+          onSave={(next, computed, message) => {
+            if (slice.length) setTarget({ row: slice[0], col: columns.length, edit: !computed })
             setColumnDialog(null)
             onChange(next)
+            if (message) notify(message)
           }}
         />
       )}

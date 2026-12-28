@@ -712,6 +712,36 @@ dialog.ds-import-dialog {
   height: 150px;
   resize: vertical;
 }
+.ds-form .ds-formula {
+  font:
+    14px/1.4 ui-monospace,
+    monospace;
+}
+.ds-form .ds-formula-preview {
+  margin-top: -8px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-form .ds-formula-error {
+  color: #a32239;
+}
+.ds-formula-help {
+  font-size: 13px;
+  margin-top: -6px;
+}
+.ds-formula-help summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 535;
+}
+.ds-form .ds-formula-help p {
+  margin: 8px 0 0;
+}
+.ds-formula-help code {
+  font:
+    12.5px ui-monospace,
+    monospace;
+  color: var(--ink);
+}
 .ds-error {
   color: #a32239;
   font-size: 13px;

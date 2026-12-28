@@ -1,0 +1,437 @@
+import { quantileOf } from './analysis.js'
+import { moments } from './sample.js'
+
+// Formulas are parsed here rather than with eval, so a shared CSV or sheet
+// can never run code. Values are computed once and saved as a fixed column.
+
+export function aliasFor(name) {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+const functions = {
+  log: Math.log,
+  ln: Math.log,
+  log10: Math.log10,
+  exp: Math.exp,
+  sqrt: Math.sqrt,
+  abs: Math.abs,
+}
+
+const sorted = (values) => values.slice().sort((a, b) => a - b)
+// Each summary uses every row of the dataset where its argument is defined.
+const summaries = {
+  mean: { args: 1, compute: (v) => moments(v).mean },
+  sd: { args: 1, min: 2, compute: (v) => moments(v).sd },
+  min: { args: 1, compute: (v) => v.reduce((a, b) => Math.min(a, b)) },
+  max: { args: 1, compute: (v) => v.reduce((a, b) => Math.max(a, b)) },
+  median: { args: 1, compute: (v) => quantileOf(sorted(v), 0.5) },
+  quantile: { args: 2, compute: (v, q) => quantileOf(sorted(v), q) },
+}
+
+const constants = { pi: Math.PI }
+
+export const formulaHelp = {
+  functions: ['log', 'log10', 'exp', 'sqrt', 'abs'],
+  comparisons: ['<', '<=', '>', '>=', '==', '!='],
+  summaries: ['mean', 'sd', 'min', 'max', 'median', 'quantile'],
+}
+
+const quote = (text) => '‘' + text + '’'
+
+function tokenize(text) {
+  const tokens = []
+  const pattern =
+    /\s+|(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)|([\p{L}_][\p{L}\p{N}_]*)|`([^`]*)`|"([^"]*)"|'([^']*)'|“([^”]*)”|‘([^’]*)’|(\*\*|[<>!=]=|[-+*/^(),−×<>≤≥≠])/iuy
+  let i = 0
+  while (i < text.length) {
+    pattern.lastIndex = i
+    const match = pattern.exec(text)
+    if (!match) {
+      if (text[i] === '=') throw new Error('Use == to test equality, at character ' + (i + 1) + '.')
+      if ('"\'“‘'.includes(text[i]))
+        throw new Error('Close the text in quotes that starts at character ' + (i + 1) + '.')
+      if (text[i] === '`') throw new Error('Close the backtick name that starts at character ' + (i + 1) + '.')
+      throw new Error('Unexpected ' + quote(text[i]) + ' at character ' + (i + 1) + '.')
+    }
+    const [whole, number, name, quoted, d, s, dq, sq, op] = match
+    const literal = d ?? s ?? dq ?? sq
+    const at = i + 1
+    if (number !== undefined) tokens.push({ type: 'num', value: Number(number), at, text: whole })
+    else if (name !== undefined) tokens.push({ type: 'name', value: name, at, text: whole })
+    else if (quoted !== undefined) tokens.push({ type: 'quoted', value: quoted, at, text: whole })
+    else if (literal !== undefined) tokens.push({ type: 'str', value: literal, at, text: whole })
+    else if (op !== undefined) {
+      const value = { '**': '^', '−': '-', '×': '*', '≤': '<=', '≥': '>=', '≠': '!=' }[op] ?? op
+      tokens.push({ type: 'op', value, at, text: whole })
+    }
+    i += whole.length
+  }
+  return tokens
+}
+
+function resolver(columns) {
+  const aliases = new Map()
+  columns.forEach((col, i) => {
+    const alias = aliasFor(col.name)
+    aliases.set(alias, [...(aliases.get(alias) ?? []), i])
+  })
+  return (name, at, quoted) => {
+    let index = columns.findIndex((col) => col.name === name)
+    if (index < 0 && !quoted) {
+      const matches = aliases.get(name.toLowerCase()) ?? []
+      if (matches.length > 1)
+        throw new Error(
+          quote(name) +
+            ' matches ' +
+            matches.map((i) => quote(columns[i].name)).join(' and ') +
+            '. Write the full name in backticks, e.g. `' +
+            columns[matches[0]].name +
+            '`.',
+        )
+      index = matches[0] ?? -1
+    }
+    return index
+  }
+}
+
+function parse(columns, text) {
+  const tokens = tokenize(text)
+  if (!tokens.length) throw new Error('Enter a formula.')
+  const resolve = resolver(columns)
+  let pos = 0
+  const peek = () => tokens[pos]
+  const isOp = (value) => peek()?.type === 'op' && peek().value === value
+  const fail = (token) => {
+    if (!token) throw new Error('The formula ends unexpectedly.')
+    throw new Error('Unexpected ' + quote(token.text) + ' at character ' + token.at + '.')
+  }
+  const expect = (value) => {
+    if (!isOp(value)) {
+      if (!peek()) throw new Error('Add a closing ' + quote(value) + '.')
+      fail(peek())
+    }
+    pos++
+  }
+
+  // A comparison gives 1 when true and 0 when false, so mean(x > 40) is a proportion.
+  const comparisons = ['<', '<=', '>', '>=', '==', '!=']
+  const isComparison = () => peek()?.type === 'op' && comparisons.includes(peek().value)
+  function compare() {
+    const left = expr()
+    if (!isComparison()) return left
+    const op = tokens[pos++].value
+    const node = { kind: 'bin', op, a: left, b: expr(), at: tokens[pos - 1]?.at }
+    if (isComparison())
+      throw new Error(
+        'Compare two values at a time. Write (a < b) * (b < c) to require both, at character ' +
+          peek().at +
+          '.',
+      )
+    return node
+  }
+  function expr() {
+    let node = term()
+    while (isOp('+') || isOp('-')) {
+      const op = tokens[pos++].value
+      node = { kind: 'bin', op, a: node, b: term() }
+    }
+    return node
+  }
+  function term() {
+    let node = unary()
+    while (isOp('*') || isOp('/')) {
+      const op = tokens[pos++].value
+      node = { kind: 'bin', op, a: node, b: unary() }
+    }
+    return node
+  }
+  function unary() {
+    if (isOp('-')) {
+      pos++
+      return { kind: 'neg', a: unary() }
+    }
+    if (isOp('+')) {
+      pos++
+      return unary()
+    }
+    return power()
+  }
+  function power() {
+    const base = atom()
+    if (!isOp('^')) return base
+    pos++
+    return { kind: 'bin', op: '^', a: base, b: unary() }
+  }
+  function args() {
+    expect('(')
+    const list = [compare()]
+    while (isOp(',')) {
+      pos++
+      list.push(compare())
+    }
+    expect(')')
+    return list
+  }
+  function atom() {
+    const token = peek()
+    if (!token) fail(token)
+    if (token.type === 'num') {
+      pos++
+      return { kind: 'num', value: token.value }
+    }
+    if (token.type === 'str') {
+      pos++
+      return { kind: 'str', value: token.value, at: token.at }
+    }
+    if (isOp('(')) {
+      pos++
+      const node = compare()
+      expect(')')
+      return node
+    }
+    if (token.type === 'quoted') {
+      pos++
+      const index = resolve(token.value, token.at, true)
+      if (index < 0) throw new Error('No variable is named ' + quote(token.value) + '.')
+      return { kind: 'col', index, at: token.at }
+    }
+    if (token.type === 'name') {
+      pos++
+      const name = token.value.toLowerCase()
+      const call = isOp('(')
+      if (call && functions[name]) {
+        const list = args()
+        if (list.length !== 1) throw new Error(token.value + '() takes one argument.')
+        return { kind: 'fn', fn: functions[name], a: list[0] }
+      }
+      if (call && summaries[name]) {
+        const list = args()
+        const { args: count } = summaries[name]
+        if (list.length !== count)
+          throw new Error(
+            name === 'quantile'
+              ? 'Use quantile(expression, q) with q between 0 and 1.'
+              : name + '() takes one argument.',
+          )
+        if (list[1] && rowDependent(list[1]))
+          throw new Error('quantile’s second argument cannot depend on a row’s values.')
+        return { kind: 'summary', name, a: list[0], q: list[1] }
+      }
+      if (call) throw new Error('Unknown function ' + quote(token.value) + ' at character ' + token.at + '.')
+      const index = resolve(token.value, token.at, false)
+      if (index >= 0) return { kind: 'col', index, at: token.at }
+      if (constants[name] !== undefined) return { kind: 'num', value: constants[name] }
+      throw new Error('Unknown variable ' + quote(token.value) + ' at character ' + token.at + '.')
+    }
+    fail(token)
+  }
+
+  const tree = compare()
+  if (pos < tokens.length) fail(peek())
+  return tree
+}
+
+// A node depends on the row if it reads a column outside a summary.
+function rowDependent(node) {
+  if (node.kind === 'col') return true
+  if (node.kind === 'num' || node.kind === 'str' || node.kind === 'summary') return false
+  return rowDependent(node.a) || (node.b ? rowDependent(node.b) : false)
+}
+
+function usesColumn(node) {
+  if (node.kind === 'col') return true
+  if (node.kind === 'num' || node.kind === 'str') return false
+  return [node.a, node.b, node.q].some((child) => child && usesColumn(child))
+}
+
+/** Parse a formula over the given columns. Throws a readable error on failure. */
+export function compileFormula(columns, text) {
+  const tree = parse(columns, text)
+  if (!usesColumn(tree)) throw new Error('Use at least one variable in the formula.')
+  if (typeOf(columns, tree) !== 'number')
+    throw new Error('Compare text with == or !=, e.g. species == "Adelie".')
+  return tree
+}
+
+// Text (a categorical column or a quoted value) may only be tested for equality.
+function typeOf(columns, node) {
+  const number = (child) => {
+    if (typeOf(columns, child) === 'number') return
+    if (child.kind === 'col')
+      throw new Error(
+        quote(columns[child.index].name) +
+          ' is categorical. Compare it with text in quotes, e.g. ' +
+          aliasFor(columns[child.index].name) +
+          ' == "' +
+          'value".',
+      )
+    if (child.kind === 'str')
+      throw new Error(
+        'Text in quotes at character ' + child.at + ' can only be compared with == or != to a categorical variable.',
+      )
+    throw new Error('Compare text with == or !=, e.g. species == "Adelie".')
+  }
+  switch (node.kind) {
+    case 'num':
+      return 'number'
+    case 'str':
+      return 'text'
+    case 'col':
+      return columns[node.index].type === 'number' ? 'number' : 'text'
+    case 'bin': {
+      if (node.op === '==' || node.op === '!=') {
+        const a = typeOf(columns, node.a)
+        const b = typeOf(columns, node.b)
+        if (a !== b) {
+          const text = a === 'text' ? node.a : node.b
+          if (text.kind === 'col')
+            throw new Error(
+              quote(columns[text.index].name) +
+                ' is categorical. Put the value in quotes, e.g. ' +
+                aliasFor(columns[text.index].name) +
+                ' == "value".',
+            )
+          const other = a === 'text' ? node.b : node.a
+          throw new Error(
+            other.kind === 'col'
+              ? quote(columns[other.index].name) + ' is quantitative. Compare it with a number, without quotes.'
+              : 'Compare text with a categorical variable, e.g. species == "Adelie".',
+          )
+        }
+        return 'number'
+      }
+      number(node.a)
+      number(node.b)
+      return 'number'
+    }
+    default:
+      for (const child of [node.a, node.q]) if (child) number(child)
+      return 'number'
+  }
+}
+
+// A quoted value that never occurs is almost always a typo or a case mismatch.
+function checkLevels(data, node) {
+  if (!node || typeof node !== 'object') return
+  if (node.kind === 'bin' && (node.op === '==' || node.op === '!=')) {
+    const pairs = [
+      [node.a, node.b],
+      [node.b, node.a],
+    ]
+    for (const [col, str] of pairs) {
+      if (col.kind !== 'col' || str.kind !== 'str') continue
+      const levels = new Set()
+      for (const row of data.rows) if (row[col.index] != null) levels.add(String(row[col.index]))
+      if (levels.has(str.value)) continue
+      const name = quote(data.columns[col.index].name)
+      const close = [...levels].find((v) => v.toLowerCase() === str.value.trim().toLowerCase())
+      throw new Error(
+        quote(str.value) +
+          ' does not occur in ' +
+          name +
+          '. ' +
+          (close
+            ? 'Did you mean "' + close + '"? Text comparisons match case exactly.'
+            : 'Values include ' +
+              [...levels]
+                .slice(0, 5)
+                .map((v) => '"' + v + '"')
+                .join(', ') +
+              (levels.size > 5 ? ' and ' + (levels.size - 5) + ' more.' : '.')),
+      )
+    }
+  }
+  for (const child of [node.a, node.b, node.q]) checkLevels(data, child)
+}
+
+/** Evaluate a formula for every row. Missing inputs give null and undefined
+ * results (log of a nonpositive value, division by zero) give null too, but are
+ * counted separately so the dialog can explain them.
+ */
+export function evaluateFormula(data, text) {
+  const tree = compileFormula(data.columns, text)
+  checkLevels(data, tree)
+  const cache = new Map()
+  // Return null for a missing input, otherwise a number that may be non-finite.
+  function value(node, row) {
+    switch (node.kind) {
+      case 'num':
+      case 'str':
+        return node.value
+      case 'col':
+        return row[node.index]
+      case 'summary':
+        return summaryValue(node)
+      case 'neg': {
+        const a = value(node.a, row)
+        return a == null ? null : -a
+      }
+      case 'fn': {
+        const a = value(node.a, row)
+        return a == null ? null : node.fn(a)
+      }
+      case 'bin': {
+        const a = value(node.a, row)
+        const b = value(node.b, row)
+        if (a == null || b == null) return null
+        if (node.op === '+') return a + b
+        if (node.op === '-') return a - b
+        if (node.op === '*') return a * b
+        if (node.op === '/') return a / b
+        if (node.op === '^') return a ** b
+        if (typeof a === 'string' || typeof b === 'string')
+          return +((String(a) === String(b)) === (node.op === '=='))
+        // An undefined operand, such as log(0), leaves a comparison undefined too.
+        if (!Number.isFinite(a) || !Number.isFinite(b)) return NaN
+        if (node.op === '<') return +(a < b)
+        if (node.op === '<=') return +(a <= b)
+        if (node.op === '>') return +(a > b)
+        if (node.op === '>=') return +(a >= b)
+        if (node.op === '==') return +(a === b)
+        return +(a !== b)
+      }
+    }
+  }
+  function summaryValue(node) {
+    if (cache.has(node)) return cache.get(node)
+    const spec = summaries[node.name]
+    const values = []
+    for (const row of data.rows) {
+      const v = value(node.a, row)
+      if (v != null && Number.isFinite(v)) values.push(v)
+    }
+    if (values.length < (spec.min ?? 1))
+      throw new Error(
+        node.name +
+          '() needs ' +
+          (spec.min ? 'at least ' + spec.min + ' values' : 'at least one value') +
+          ' where its argument is defined.',
+      )
+    let q
+    if (node.q) {
+      q = value(node.q, null)
+      if (!(q >= 0 && q <= 1)) throw new Error('quantile’s second argument must be between 0 and 1.')
+    }
+    const result = spec.compute(values, q)
+    cache.set(node, result)
+    return result
+  }
+  let missing = 0,
+    invalid = 0
+  const values = data.rows.map((row) => {
+    const v = value(tree, row)
+    if (v == null) {
+      missing++
+      return null
+    }
+    if (!Number.isFinite(v)) {
+      invalid++
+      return null
+    }
+    return v
+  })
+  return { values, missing, invalid }
+}

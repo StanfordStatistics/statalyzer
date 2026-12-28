@@ -340,9 +340,12 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
   }
   const oneAxis =
     a.r && a.method === 'explore' && individual.columns.length === 1 && individual.columns[0] === a.c.y
+  // Offer the model whenever the relationship table describes the pair,
+  // regardless of the order in which its statistics were checked.
   const canFit =
     a.method === 'scatter' &&
-    ['line', 'slope', 'intercept', 'rSquared'].includes(pair?.active) &&
+    showPair &&
+    ['line', 'slope', 'intercept', 'rSquared', 'correlation'].some((key) => pair?.keys.includes(key)) &&
     a.r?.n >= 3 &&
     a.r.xStats.sd > 0 &&
     a.r.stats.sd > 0
@@ -399,7 +402,7 @@ export function Explore({ a, indices, selected, update, choose, onFull, switchTo
                 Highlight <Outcome {...{ a, update }} event={selectedEvent(a)} />
               </div>
             )}
-            {!open && canFit && (
+            {canFit && (
               <div className="stat-alternates">
                 <button className="link" onClick={() => choose('regression')}>
                   Fit regression model <LuChevronRight />
