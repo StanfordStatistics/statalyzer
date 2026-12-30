@@ -7,6 +7,7 @@ import { ImportDialog } from './DataView.jsx'
 import { Probability } from './Probability.jsx'
 import { quickStatistics } from './QuickStatistics.jsx'
 import { parseCSV } from './data.js'
+import { launchRequest, loadLaunch } from './launch.js'
 import { analyzeWorkspace, filterIndices } from './analysis.js'
 import penguins from './penguins.csv?raw'
 import { currentDataset, currentAnalysis, initialWorkspace, workspaceReducer } from './workspaceState.js'
@@ -30,6 +31,26 @@ function loadPenguins() {
   ]
   sample.columns.forEach((col, i) => (col.name = names[i]))
   return sample
+}
+
+const launch = launchRequest(window.location)
+
+function Launching({ cancel }) {
+  return (
+    <main className="empty-workspace">
+      <section className="card">
+        <h1>Opening dataset</h1>
+        <div className="ds-form">
+          <p role="status">Reading {launch.name || 'the data'} from the link…</p>
+          <footer>
+            <button type="button" className="btn" onClick={cancel}>
+              Cancel
+            </button>
+          </footer>
+        </div>
+      </section>
+    </main>
+  )
 }
 
 function Header({ open, history, dispatch, notify }) {
@@ -221,7 +242,8 @@ function Help({ close }) {
       </p>
       <h3>Data and privacy</h3>
       <p>
-        Files are analyzed on this device. A Sheets import requests a public CSV directly from Google.
+        Files are analyzed on this device. A Sheets import requests a public CSV directly from Google. A
+        link that opens a dataset requests the file directly from the site that hosts it.
         Datasets and plots stay in this page until you refresh or close it. Download your data and
         results to keep a copy.
       </p>
@@ -248,6 +270,9 @@ function App() {
   const [dialog, open] = useState('')
   const [file, setFile] = useState(null)
   const [message, setMessage] = useState('')
+  const [launching, setLaunching] = useState(Boolean(launch))
+  const [launchError, setLaunchError] = useState('')
+  const launchController = useRef(null)
   const timer = useRef()
   const slide = useRef(null)
   const indices = useMemo(() => data && filterIndices(data, filters), [data, filters])
@@ -265,6 +290,24 @@ function App() {
     open('')
     setFile(null)
   }
+  const cancelLaunch = () => {
+    launchController.current?.abort()
+    setLaunching(false)
+  }
+  // Open the dataset named in the page address once, on arrival.
+  useEffect(() => {
+    if (!launch) return
+    const controller = new AbortController()
+    const { signal } = controller
+    launchController.current = controller
+    loadLaunch(launch, { signal, loadPenguins })
+      .then(
+        (data) => !signal.aborted && send({ type: 'import', data }),
+        (error) => !signal.aborted && setLaunchError(error.message),
+      )
+      .finally(() => !signal.aborted && setLaunching(false))
+    return () => controller.abort()
+  }, [])
   // Keep one undo entry per slider drag.
   useEffect(() => {
     const start = (e) => {
@@ -305,6 +348,7 @@ function App() {
     file,
     loadPenguins,
     onImport(data) {
+      setLaunchError('')
       dispatch({ type: 'import', data })
       close()
     },
@@ -328,6 +372,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault()
         if (e.dataTransfer.files.length) {
+          cancelLaunch()
           setFile(e.dataTransfer.files[0])
           if (dataset) open('import')
         }
@@ -348,8 +393,10 @@ function App() {
             replace={(c) => dispatch({ type: 'replace', c })}
             update={(diff) => dispatch({ type: 'update', diff })}
           />
+        ) : launching ? (
+          <Launching cancel={cancelLaunch} />
         ) : (
-          <ImportDialog {...importProps} inline />
+          <ImportDialog {...importProps} initialError={launchError} inline />
         )}
       </div>
       {dataset && dialog === 'import' && <ImportDialog {...importProps} />}

@@ -1240,13 +1240,20 @@ function Preview({ data, name, onRename, onReset }) {
   )
 }
 
-export function ImportDialog({ onImport, onClose, loadPenguins, file, inline = false }) {
+export function ImportDialog({
+  onImport,
+  onClose,
+  loadPenguins,
+  file,
+  initialError = '',
+  inline = false,
+}) {
   const [source, setSource] = useState('file')
   const [url, setUrl] = useState('')
   const [paste, setPaste] = useState('')
   const [preview, setPreview] = useState(null)
   const [name, setName] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError)
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
   const controller = useRef(null)
