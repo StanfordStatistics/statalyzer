@@ -23,7 +23,9 @@ import {
   eda,
 } from './analysis.js'
 import { PlotTabs } from './WorkspaceTabs.jsx'
+import { plotNames } from './workspaceState.js'
 import { DataView } from './DataView.jsx'
+import { regressionColumns } from './column.js'
 import { CodePanel } from './CodePanel.jsx'
 import { Chart, Blank, currentPlot } from './Chart.jsx'
 import { SampleTables } from './SampleTables.jsx'
@@ -498,6 +500,7 @@ export function Workspace({
         <div className="worksheet">
           <DataView
             {...{ data, indices, axes, facets, setDragging, focusToken, focusRow, notify, filters }}
+            plotName={plotNames(dataset)[dataset.plots.findIndex((plot) => plot.id === dataset.plotId)]}
             onRowSelect={focus}
             onChange={(next, removed) => {
               if (next.rows.length !== data.rows.length) focus(null)
@@ -609,13 +612,25 @@ export function Workspace({
                   : !error && (
                       <Results
                         {...{ a, update, indices, detail, selectedEntry, selectEntry, groupLabel }}
+                        onSaveColumn={(which) => {
+                          // Use the whole analysis so every group's rows are filled.
+                          const next = regressionColumns(data, a, which)
+                          onChange(next)
+                          notify(
+                            'Added “' +
+                              next.columns.at(-1).name +
+                              '” to the worksheet. Rows not used in the fit are blank.',
+                          )
+                        }}
                         onBack={back}
                         settings={() => setSettings(true)}
                       />
                     )}
               </div>
             </div>
-            {detail.r && !exploring && <Interpretation a={detail} update={update} />}
+            {detail.r && !exploring && (
+              <Interpretation a={detail} update={update} />
+            )}
             {!exploring && <Calculation {...{ a, choose }} />}
             {!blank && selected && fullSummary && (
               <Modal className="report" title="Full summary" onClose={() => setFullSummary(false)}>

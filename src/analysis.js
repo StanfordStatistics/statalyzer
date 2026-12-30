@@ -157,14 +157,16 @@ export function extent(values) {
   }
   return [lo, hi]
 }
+// Linear interpolation between order statistics of an ascending array.
+export function quantileOf(sorted, p) {
+  const index = (sorted.length - 1) * p,
+    first = Math.floor(index)
+  return sorted[first] + (sorted[Math.ceil(index)] - sorted[first]) * (index - first)
+}
 export function summary(values) {
   const sorted = values.slice().sort((a, b) => a - b)
   const n = values.length
-  const quantile = (p) => {
-    const index = (n - 1) * p,
-      first = Math.floor(index)
-    return sorted[first] + (sorted[Math.ceil(index)] - sorted[first]) * (index - first)
-  }
+  const quantile = (p) => quantileOf(sorted, p)
   const { mean, sd } = moments(values)
   const q1 = quantile(0.25),
     q3 = quantile(0.75)

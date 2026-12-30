@@ -23,8 +23,17 @@ import {
   LuX,
 } from 'react-icons/lu'
 import { coerceValue, importGoogleSheet, parseCSV, toCSV } from './data.js'
-import { renameColumn, toggleColumnType, validColumnName } from './column.js'
-import { buckets, frequencies } from './analysis.js'
+import {
+  formulaColumn,
+  renameColumn,
+  toggleColumnType,
+  validColumnName,
+} from './column.js'
+import { buckets, fmt, frequencies } from './analysis.js'
+import { columnDigits, formatCell } from './cellFormat.js'
+import { evaluateFormula, summariesIn } from './formula.js'
+import { Calculator } from './Calculator.jsx'
+import { FormulaHelp, FormulaInput } from './FormulaInput.jsx'
 import { DatasetIcon, Menu, Modal, Type, IconButton, download, dragKey } from './ui.jsx'
 import './data.css'
 
@@ -38,59 +47,218 @@ const dimensions = (data) =>
   count(data.columns.length) +
   (data.columns.length === 1 ? ' variable' : ' variables')
 
-function AddColumnDialog({ data, onSave, onClose }) {
-  const [name, setName] = useState('')
+const filterSymbols = {
+  eq: '=',
+  ne: '≠',
+  lt: '<',
+  le: '≤',
+  gt: '>',
+  ge: '≥',
+  missing: 'is missing',
+  present: 'is present',
+  contains: 'contains',
+}
+const filterLabel = (columns, { index, op, value }) =>
+  [columns[index]?.name, filterSymbols[op] ?? op, value ?? ''].join(' ').trim()
+
+const addModes = [
+  ['empty', 'Empty'],
+  ['formula', 'Formula'],
+]
+
+function FormulaPreview({ data, formula, indices }) {
+  const result = useMemo(() => {
+    if (!formula.trim()) return null
+    try {
+      return evaluateFormula(data, formula, indices)
+    } catch (error) {
+      return { error: error.message }
+    }
+  }, [data, formula, indices])
+  if (!result) return null
+  if (result.error)
+    return (
+      <p className="ds-formula-preview ds-formula-error" role="status">
+        {result.error}
+      </p>
+    )
+  const { values, missing, invalid } = result
+  const defined = values.filter((v) => v != null)
+  const computed = defined.length
+  const sample = defined
+    .slice(0, 3)
+    .map((v) => fmt(v, 4))
+  return (
+    <p className="ds-formula-preview" role="status">
+      Computed for {count(computed)} {computed === 1 ? 'row' : 'rows'}
+      {sample.length > 0 && ', starting ' + sample.join(', ') + (computed > 3 ? '…' : '')}.
+      {missing > 0 && ' ' + count(missing) + ' left blank: missing inputs.'}
+      {invalid > 0 &&
+        ' ' + count(invalid) + ' left blank: undefined (e.g. log of a nonpositive value or division by zero).'}
+    </p>
+  )
+}
+
+function AddColumnDialog({ data, onSave, onClose, indices, filters, plotName }) {
+  const [mode, setMode] = useState('empty')
+  const [formula, setFormula] = useState('')
+  const [draftName, setName] = useState(null)
   const [type, setType] = useState('number')
+  const [filtering, setFiltering] = useState(false)
   const [error, setError] = useState('')
+  // Filters only change the values when a summary looks across rows.
+  const used = filters.length ? summariesIn(data.columns, formula) : []
+  const rows = mode === 'formula' && filtering && used.length ? indices : undefined
+  const conditions = filters.map((filter) => filterLabel(data.columns, filter)).join(', ')
+  const suggested = mode === 'formula' ? formula.trim() + (rows ? ' [' + conditions + ']' : '') : ''
+  const name = draftName ?? suggested
+  const hidden = data.rows.length - indices.length
+  const editFormula = (text) => {
+    setFormula(text)
+    setError('')
+  }
   function submit(e) {
     e.preventDefault()
-    let label
     try {
-      label = validColumnName(data.columns, data.columns.length, name)
+      if (mode === 'formula') {
+        const { data: next, invalid } = formulaColumn(data, formula, name, rows)
+        return onSave(
+          next,
+          true,
+          invalid
+            ? count(invalid) +
+                (invalid === 1 ? ' row was' : ' rows were') +
+                ' left blank because the formula is undefined there.'
+            : '',
+        )
+      }
+      const label = validColumnName(data.columns, data.columns.length, name)
+      onSave({
+        ...data,
+        columns: [...data.columns, { name: label, type }],
+        rows: data.rows.map((row) => [...row, null]),
+      })
     } catch (error) {
-      return setError(error.message)
+      setError(error.message)
     }
-    onSave({
-      ...data,
-      columns: [...data.columns, { name: label, type }],
-      rows: data.rows.map((row) => [...row, null]),
-    })
   }
   return (
     <Modal className="ds-dialog" title="Add variable" onClose={onClose}>
       <form className="ds-form" onSubmit={submit}>
+        <fieldset>
+          <legend>Values</legend>
+          <div className="ds-types">
+            {addModes.map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                className="btn"
+                aria-pressed={value === mode}
+                disabled={value !== 'empty' && !data.columns.length}
+                onClick={() => {
+                  setMode(value)
+                  setError('')
+                }}
+              >
+                {label}
+                {mode === value && <LuCheck />}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {mode === 'formula' && (
+          <>
+            <FormulaInput
+              data={data}
+              label="Formula"
+              value={formula}
+              onChange={editFormula}
+              autoFocus
+            />
+            {used.length > 0 && (
+              <div className="ds-apply-filters">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={filtering}
+                    aria-describedby="apply-filters-note"
+                    onChange={(e) => {
+                      setFiltering(e.target.checked)
+                      setError('')
+                    }}
+                  />
+                  Apply the filters for {plotName}
+                </label>
+                <p id="apply-filters-note">
+                  {conditions}.{' '}
+                  {filtering
+                    ? used.join(', ') +
+                      (used.length === 1 ? ' uses' : ' use') +
+                      ' only the ' +
+                      count(indices.length) +
+                      ' matching rows. The other ' +
+                      count(hidden) +
+                      ' stay blank, even if you change the filters later.'
+                    : used.join(', ') +
+                      (used.length === 1 ? ' uses' : ' use') +
+                      ' all ' +
+                      count(data.rows.length) +
+                      ' rows, including the ' +
+                      count(hidden) +
+                      ' hidden by the filters.'}
+                </p>
+              </div>
+            )}
+            <FormulaPreview {...{ data, formula }} indices={rows} />
+            <FormulaHelp
+              rows={
+                rows
+                  ? 'the rows that pass this plot’s filters, where their argument is defined'
+                  : 'every row where their argument is defined, including rows hidden by filters'
+              }
+            >
+              Rows with a missing input or an undefined result stay blank. The values are saved and do not
+              update if the data change later.
+            </FormulaHelp>
+          </>
+        )}
         <label>
           Variable name
           <input
             className="field"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value)
+              setError('')
+            }}
             placeholder="e.g. Height (cm)"
             onFocus={(e) => e.target.select()}
             autoFocus
           />
         </label>
-        <fieldset>
-          <legend>Variable type</legend>
-          <div className="ds-types">
-            {['number', 'category'].map((value) => (
-              <button
-                type="button"
-                key={value}
-                className="btn"
-                aria-pressed={value === type}
-                onClick={() => {
-                  setType(value)
-                  setError('')
-                }}
-              >
-                <Type col={{ type: value }} />
-                {value === 'number' ? 'Quantitative' : 'Categorical'}
-                {type === value && <LuCheck />}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        {mode === 'empty' && (
+          <fieldset>
+            <legend>Variable type</legend>
+            <div className="ds-types">
+              {['number', 'category'].map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  className="btn"
+                  aria-pressed={value === type}
+                  onClick={() => {
+                    setType(value)
+                    setError('')
+                  }}
+                >
+                  <Type col={{ type: value }} />
+                  {value === 'number' ? 'Quantitative' : 'Categorical'}
+                  {type === value && <LuCheck />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {error && (
           <div className="ds-error" role="alert">
             {error}
@@ -225,6 +393,8 @@ function ColumnHeader({
   setDragging,
   onChange,
   report,
+  filters,
+  plotName,
 }) {
   const column = data.columns[index]
   const [renaming, rename] = useState(false)
@@ -233,6 +403,8 @@ function ColumnHeader({
   const heading = useRef(null)
   const sorted = sort?.index === index
   const axis = axes.x === index ? 'X' : axes.y === index ? 'Y' : undefined
+  const conditions = filters.filter((f) => f.index === index).map((f) => filterLabel(data.columns, f))
+  const filterTitle = 'Filter for ' + plotName + ': ' + conditions.join(' and ')
   const facet = facets.row === index ? 'Row' : facets.col === index ? 'Col' : undefined
   const next = column.type === 'number' ? 'categorical' : 'quantitative'
   const current = column.type === 'number' ? 'Quantitative' : 'Categorical'
@@ -329,6 +501,11 @@ function ColumnHeader({
             <Type col={column} />
           </button>
           <HeaderChart {...{ data, indices, index }} />
+          {conditions.length > 0 && (
+            <span className="ds-filtered" role="img" aria-label={filterTitle} title={filterTitle}>
+              <LuFilter />
+            </span>
+          )}
           {(axis || facet) && (
             <b title={axis ? axis + ' axis' : facet === 'Row' ? 'Row facet' : 'Column facet'}>
               {axis ?? facet}
@@ -516,6 +693,7 @@ export function DataView({
   facets = { row: -1, col: -1 },
   setDragging,
   filters = [],
+  plotName,
   onClearFilter,
 }) {
   const { rows, columns } = data
@@ -531,11 +709,23 @@ export function DataView({
   const [target, setTarget] = useState(null)
   const scroll = useRef(null)
 
+  // Use every row so filtering, sorting and paging never change the rounding.
+  const digits = useMemo(
+    () => columns.map((col, i) => (col.type === 'number' ? columnDigits(rows.map((row) => row[i])) : null)),
+    [rows, columns],
+  )
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     const found = needle
       ? indices.filter((i) =>
-          rows[i].some((value) => value != null && String(value).toLocaleLowerCase().includes(needle)),
+          rows[i].some(
+            (value, col) =>
+              value != null &&
+              // Match the rounded text on screen as well as the stored value.
+              [value, formatCell(value, digits[col])].some((v) =>
+                String(v).toLocaleLowerCase().includes(needle),
+              ),
+          ),
         )
       : indices
     if (!sort || !columns[sort.index]) return found
@@ -545,7 +735,7 @@ export function DataView({
       if (x == null || y == null) return (x == null) - (y == null)
       return sort.direction * (typeof x === 'number' ? x - y : collator.compare(x, y))
     })
-  }, [indices, rows, columns, query, sort])
+  }, [indices, rows, columns, digits, query, sort])
   const last = Math.max(0, Math.ceil(visible.length / pageSize) - 1)
   const current = Math.min(page, last)
   const start = current * pageSize
@@ -792,23 +982,13 @@ export function DataView({
                 <LuX />
               </button>
             )}
-            {filters.map(({ index, op, value }, i) => {
-              const label =
-                columns[index]?.name +
-                ' ' +
-                ({
-                  eq: '=',
-                  ne: '≠',
-                  lt: '<',
-                  le: '≤',
-                  gt: '>',
-                  ge: '≥',
-                  missing: 'is missing',
-                  present: 'is present',
-                  contains: 'contains',
-                }[op] ?? op) +
-                ' ' +
-                (value ?? '')
+            {filters.length > 0 && (
+              <span className="ds-filter-scope" title={'Filters for ' + plotName}>
+                Filters for {plotName}:
+              </span>
+            )}
+            {filters.map((filter, i) => {
+              const label = filterLabel(columns, filter)
               return (
                 <button
                   key={i}
@@ -862,6 +1042,8 @@ export function DataView({
                       setDragging,
                       onChange,
                       report,
+                      filters,
+                      plotName,
                     }}
                   />
                 ))}
@@ -916,7 +1098,7 @@ export function DataView({
                             onDone={(next, move) => updateCell(row, col, next, move)}
                           />
                         ) : (
-                          (value ?? (
+                          (formatCell(value, digits[col]) ?? (
                             <span aria-label="Missing" className="ds-missing">
                               —
                             </span>
@@ -986,14 +1168,16 @@ export function DataView({
           )}
         </footer>
       </div>
+      <Calculator {...{ data, indices, plotName }} filtered={filters.length > 0} />
       {columnDialog === 'add' && (
         <AddColumnDialog
-          data={data}
+          {...{ data, indices, filters, plotName }}
           onClose={() => setColumnDialog(null)}
-          onSave={(next) => {
-            if (slice.length) setTarget({ row: slice[0], col: columns.length, edit: true })
+          onSave={(next, computed, message) => {
+            if (slice.length) setTarget({ row: slice[0], col: columns.length, edit: !computed })
             setColumnDialog(null)
             onChange(next)
+            if (message) notify(message)
           }}
         />
       )}

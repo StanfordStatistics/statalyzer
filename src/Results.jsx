@@ -8,6 +8,7 @@ import {
   LuMoveHorizontal,
   LuInfo,
   LuListChecks,
+  LuPlus,
 } from 'react-icons/lu'
 import { detailTable } from './analysisTables.js'
 import { AnalysisTable, ResultTable } from './AnalysisTable.jsx'
@@ -585,6 +586,7 @@ export function Results({
   selectedEntry,
   selectEntry,
   groupLabel,
+  onSaveColumn,
 }) {
   const title = resultTitle(a)
   return (
@@ -608,7 +610,7 @@ export function Results({
         </div>
       )}
       {detail.r ? (
-        <ResultDetails a={detail} {...{ update, settings, groupLabel }} />
+        <ResultDetails a={detail} {...{ update, settings, groupLabel, onSaveColumn }} />
       ) : (
         <p className="warning">{detail.error}</p>
       )}
@@ -616,7 +618,7 @@ export function Results({
   )
 }
 
-function ResultDetails({ a, update, settings, groupLabel }) {
+function ResultDetails({ a, update, settings, groupLabel, onSaveColumn }) {
   const { r, method } = a
   const [full, setFull] = useState(false)
   const [prediction, showPrediction] = useState(false)
@@ -668,6 +670,19 @@ function ResultDetails({ a, update, settings, groupLabel }) {
           </button>
         )}
       </div>
+      {method === 'regression' && onSaveColumn && (
+        <div className="save-columns">
+          <span>Add to worksheet</span>
+          <button className="btn" onClick={() => onSaveColumn('residuals')}>
+            <LuPlus />
+            Residuals
+          </button>
+          <button className="btn" onClick={() => onSaveColumn('fitted')}>
+            <LuPlus />
+            Fitted values
+          </button>
+        </div>
+      )}
       {prediction && (
         <Modal title="Make a prediction" onClose={() => showPrediction(false)}>
           {groupLabel && <p>{groupLabel}</p>}
@@ -726,6 +741,7 @@ export function Interpretation({ a, update }) {
                 Show residuals <LuChevronRight />
               </button>
             )}
+
           </details>
         )}
       </div>
