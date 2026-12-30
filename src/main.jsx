@@ -119,11 +119,20 @@ function Help({ close }) {
         numeric to switch to quantitative. Click a name to rename it. Use the arrow to sort. Click a
         plotted point to find its row, or select a cell to highlight the observation.
       </p>
+      <p>
+        Long decimals are rounded in the table for display only. Hover over a cell to see its full value.
+        Calculations and exports use the full values.
+      </p>
       <h3>Use the calculator</h3>
       <p>
         Open <b>Calculator</b> below the table and enter an expression such as{' '}
         <code>mean(bill_length_mm)</code>. It uses the rows that pass the current plot’s filters and saves
         nothing. An expression with a value for each row shows the first five.
+      </p>
+      <p>
+        Summaries such as <code>mean</code>, <code>sum</code> and <code>count</code> always use only the
+        nonmissing values. <code>count(bill_length_mm)</code> is the number of nonmissing bill lengths,
+        which can be less than the number of rows.
       </p>
       <p>
         Filters belong to the plot, so the table and the calculator change when you switch plots. The label

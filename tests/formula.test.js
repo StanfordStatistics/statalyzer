@@ -87,6 +87,36 @@ test('summaries use every defined row and act as constants', () => {
   assert.throws(() => run('mean(depth, 2)'), /one argument/)
 })
 
+test('count, sum, var and iqr use only nonmissing values', () => {
+  const value = (text, d = data, rows) => calculate(d, text, rows).value
+  const lengths = penguins.rows.map((r) => r[2]).filter((v) => v != null)
+  const stats = summary(lengths)
+  assert.ok(lengths.length < penguins.rows.length)
+  assert.equal(value('count(bill_length_mm)', penguins), lengths.length)
+  close(value('sum(bill_length_mm) / count(bill_length_mm)', penguins), stats.mean, 1e-9)
+  close(value('var(bill_length_mm)', penguins), stats.sd ** 2, 1e-9)
+  close(value('iqr(bill_length_mm)', penguins), stats.iqr)
+
+  assert.equal(value('count(depth)'), 3)
+  assert.equal(value('sum(depth)'), 6)
+  assert.equal(value('count(log(bill_length_mm))'), 3)
+  assert.equal(value('sum(species == "A")'), 2)
+  assert.deepEqual(run('count(depth)').values, [3, 3, 3, 3])
+  assert.deepEqual(summariesIn(data.columns, 'depth / sum(depth)'), ['sum'])
+
+  // Categorical variables can be counted but not added.
+  const d = parseCSV('Species,Mass\nA,1\n,2\nB,3')
+  assert.equal(value('count(species)', d), 2)
+  assert.throws(() => value('sum(species)', d), /‘Species’ is categorical/)
+  assert.throws(() => value('count("A")', d), /Text in quotes/)
+
+  // No values gives zero, but a variance still needs two.
+  assert.equal(value('count(depth)', data, [1]), 0)
+  assert.equal(value('sum(depth)', data, []), 0)
+  assert.throws(() => value('var(depth)', data, [0]), /at least 2 values/)
+  assert.throws(() => value('iqr(depth)', data, []), /at least one value/)
+})
+
 test('formula columns are appended without changing the source data', () => {
   const original = structuredClone(penguins)
   const { data: next, invalid } = formulaColumn(penguins, '2 * bill_depth_mm - bill_length_mm', 'Shape index')

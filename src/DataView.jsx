@@ -30,6 +30,7 @@ import {
   validColumnName,
 } from './column.js'
 import { buckets, fmt, frequencies } from './analysis.js'
+import { columnDigits, formatCell } from './cellFormat.js'
 import { evaluateFormula, summariesIn } from './formula.js'
 import { Calculator } from './Calculator.jsx'
 import { FormulaHelp, FormulaInput } from './FormulaInput.jsx'
@@ -708,11 +709,23 @@ export function DataView({
   const [target, setTarget] = useState(null)
   const scroll = useRef(null)
 
+  // Use every row so filtering, sorting and paging never change the rounding.
+  const digits = useMemo(
+    () => columns.map((col, i) => (col.type === 'number' ? columnDigits(rows.map((row) => row[i])) : null)),
+    [rows, columns],
+  )
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     const found = needle
       ? indices.filter((i) =>
-          rows[i].some((value) => value != null && String(value).toLocaleLowerCase().includes(needle)),
+          rows[i].some(
+            (value, col) =>
+              value != null &&
+              // Match the rounded text on screen as well as the stored value.
+              [value, formatCell(value, digits[col])].some((v) =>
+                String(v).toLocaleLowerCase().includes(needle),
+              ),
+          ),
         )
       : indices
     if (!sort || !columns[sort.index]) return found
@@ -722,7 +735,7 @@ export function DataView({
       if (x == null || y == null) return (x == null) - (y == null)
       return sort.direction * (typeof x === 'number' ? x - y : collator.compare(x, y))
     })
-  }, [indices, rows, columns, query, sort])
+  }, [indices, rows, columns, digits, query, sort])
   const last = Math.max(0, Math.ceil(visible.length / pageSize) - 1)
   const current = Math.min(page, last)
   const start = current * pageSize
@@ -1085,7 +1098,7 @@ export function DataView({
                             onDone={(next, move) => updateCell(row, col, next, move)}
                           />
                         ) : (
-                          (value ?? (
+                          (formatCell(value, digits[col]) ?? (
                             <span aria-label="Missing" className="ds-missing">
                               —
                             </span>

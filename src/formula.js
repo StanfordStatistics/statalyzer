@@ -21,13 +21,24 @@ const functions = {
 }
 
 const sorted = (values) => values.slice().sort((a, b) => a - b)
-// Each summary uses every row of the dataset where its argument is defined.
+// Each summary uses only the rows where its argument is defined, so missing
+// values never count. `min` is the fewest values it needs (one by default).
 const summaries = {
+  count: { args: 1, min: 0, text: true, compute: (v) => v.length },
+  sum: { args: 1, min: 0, compute: (v) => v.reduce((a, b) => a + b, 0) },
   mean: { args: 1, compute: (v) => moments(v).mean },
   sd: { args: 1, min: 2, compute: (v) => moments(v).sd },
+  var: { args: 1, min: 2, compute: (v) => moments(v).ss / (v.length - 1) },
   min: { args: 1, compute: (v) => v.reduce((a, b) => Math.min(a, b)) },
   max: { args: 1, compute: (v) => v.reduce((a, b) => Math.max(a, b)) },
   median: { args: 1, compute: (v) => quantileOf(sorted(v), 0.5) },
+  iqr: {
+    args: 1,
+    compute: (v) => {
+      const s = sorted(v)
+      return quantileOf(s, 0.75) - quantileOf(s, 0.25)
+    },
+  },
   quantile: { args: 2, compute: (v, q) => quantileOf(sorted(v), q) },
 }
 
@@ -36,7 +47,7 @@ const constants = { pi: Math.PI }
 export const formulaHelp = {
   functions: ['log', 'log10', 'exp', 'sqrt', 'abs'],
   comparisons: ['<', '<=', '>', '>=', '==', '!='],
-  summaries: ['mean', 'sd', 'min', 'max', 'median', 'quantile'],
+  summaries: ['count', 'sum', 'mean', 'sd', 'var', 'min', 'max', 'median', 'iqr', 'quantile'],
 }
 
 const quote = (text) => '‘' + text + '’'
@@ -312,6 +323,8 @@ function typeOf(columns, node) {
       return 'number'
     }
     default:
+      // count(species) counts the nonmissing values of a categorical variable.
+      if (node.kind === 'summary' && summaries[node.name].text && node.a.kind === 'col') return 'number'
       for (const child of [node.a, node.q]) if (child) number(child)
       return 'number'
   }
@@ -403,7 +416,7 @@ function evaluator(data, tree, indices) {
     const values = []
     for (const i of indices) {
       const v = value(node.a, data.rows[i])
-      if (v != null && Number.isFinite(v)) values.push(v)
+      if (typeof v === 'string' || (v != null && Number.isFinite(v))) values.push(v)
     }
     if (values.length < (spec.min ?? 1))
       throw new Error(

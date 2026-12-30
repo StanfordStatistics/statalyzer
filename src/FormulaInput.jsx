@@ -102,9 +102,16 @@ export function FormulaHelp({ rows, children }) {
         case exactly.
       </p>
       <p>
-        <code>mean</code>, <code>sd</code>, <code>min</code>, <code>max</code>, <code>median</code> and{' '}
+        <code>count</code>, <code>sum</code>, <code>mean</code>, <code>sd</code>, <code>var</code>,{' '}
+        <code>min</code>, <code>max</code>, <code>median</code>, <code>iqr</code> and{' '}
         <code>quantile(x, q)</code> summarize {rows}. For example, <code>(x - mean(x)) / sd(x)</code>{' '}
         standardizes <code>x</code>.
+      </p>
+      <p>
+        <b>Summaries always use only the nonmissing values.</b> <code>count(x)</code> is the number of
+        nonmissing values of <code>x</code>, so <code>sd(x) / sqrt(count(x))</code> is the standard error of
+        its mean. To count the rows that meet a condition, use <code>sum</code>, e.g.{' '}
+        <code>sum(species == "Adelie")</code>.
       </p>
       <p>
         Refer to a variable by its lowercase name with underscores or by its full name in backticks.{' '}
