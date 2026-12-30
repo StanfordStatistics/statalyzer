@@ -979,3 +979,9 @@ dialog.ds-import-dialog {
     padding: 0 7px;
   }
 }
+
+/* Rows left out of the current plot. */
+.ds-table tbody tr.ds-out > * {
+  color: #7d8397;
+  text-decoration: line-through;
+}

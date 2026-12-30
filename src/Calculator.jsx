@@ -41,7 +41,7 @@ function Result({ result }) {
 }
 
 // The answer is never stored. It follows the worksheet's rows and filters.
-export function Calculator({ data, indices, filtered, plotName }) {
+export function Calculator({ data, indices, filtered, leftOut = 0, plotName }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const result = useMemo(() => {
@@ -72,10 +72,11 @@ export function Calculator({ data, indices, filtered, plotName }) {
           </div>
           <div className="ds-calc-result" role="status">
             {result && <Result result={result} />}
-            {filtered && (
+            {(filtered || leftOut > 0) && (
               <p>
-                Using {count(indices.length)} of {count(data.rows.length)} rows (filters for{' '}
-                {plotName})
+                Using {count(indices.length)} of {count(data.rows.length)} rows ({filtered && 'filters'}
+                {filtered && leftOut > 0 && ' and '}
+                {leftOut > 0 && count(leftOut) + ' left out'} for {plotName})
               </p>
             )}
           </div>

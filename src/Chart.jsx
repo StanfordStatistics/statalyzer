@@ -8,6 +8,7 @@ import { hasAxis, plotLabels, visualRoles } from './axes.js'
 import { StyleTargets, StyleKeys } from './PointStyles.jsx'
 import { Plot } from './Plot.jsx'
 import { plotData } from './plotData.js'
+import { withLeftOut } from './leftOut.js'
 import { selectEstimate } from './intervals.js'
 import { summaryLabels } from './plotSummaries.js'
 import { color } from './plotlyTheme.js'
@@ -196,6 +197,7 @@ function GraphPanel({
   observationInfo,
   onFigure,
   notify,
+  leftOutRows,
 }) {
   const { c, data, method } = a
   const plotRef = useRef()
@@ -203,7 +205,7 @@ function GraphPanel({
   const faceted = col >= 0 || row >= 0
   const types = plotTypes(a)
   const type = currentPlot(a, types)
-  const d = React.useMemo(() => plotData(a, type), [a, type])
+  const d = React.useMemo(() => withLeftOut(a, plotData(a, type), leftOutRows), [a, type, leftOutRows])
   const summaries = summaryLabels(d)
   const hasSummary = summaries.length > 0
   const scales = d.scales

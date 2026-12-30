@@ -9,6 +9,7 @@ import { quickStatistics } from './QuickStatistics.jsx'
 import { parseCSV } from './data.js'
 import { launchRequest, loadLaunch } from './launch.js'
 import { analyzeWorkspace, filterIndices } from './analysis.js'
+import { rowsOut, withoutRows } from './leftOut.js'
 import penguins from './penguins.csv?raw'
 import { currentDataset, currentAnalysis, initialWorkspace, workspaceReducer } from './workspaceState.js'
 import { DatasetTabs } from './WorkspaceTabs.jsx'
@@ -240,6 +241,13 @@ function Help({ close }) {
         independent and that small samples have no extreme outliers. The confidence level applies to each
         interval separately.
       </p>
+      <h3>Leave out a point</h3>
+      <p>
+        Click a point, or a row of the table, then click <b>Leave out</b> under the plot. The line,
+        statistics and calculator are recomputed without it. The point stays on the plot as a hollow
+        circle, and a dotted line shows the fit with every point. Use its checkbox to switch it off and on,
+        and add as many rows as you like. This affects only the current plot and never changes the data.
+      </p>
       <h3>Data and privacy</h3>
       <p>
         Files are analyzed on this device. A Sheets import requests a public CSV directly from Google. A
@@ -266,7 +274,7 @@ function App() {
   const dataset = currentDataset(history.now)
   const plot = currentAnalysis(dataset)
   const data = dataset?.data
-  const { c, filters } = plot ?? {}
+  const { c, filters, leftOut } = plot ?? {}
   const [dialog, open] = useState('')
   const [file, setFile] = useState(null)
   const [message, setMessage] = useState('')
@@ -275,7 +283,10 @@ function App() {
   const launchController = useRef(null)
   const timer = useRef()
   const slide = useRef(null)
-  const indices = useMemo(() => data && filterIndices(data, filters), [data, filters])
+  // The worksheet shows every row that passes the filters. The analysis also
+  // skips the rows left out of this plot.
+  const shown = useMemo(() => data && filterIndices(data, filters), [data, filters])
+  const indices = useMemo(() => shown && withoutRows(shown, rowsOut(leftOut)), [shown, leftOut])
   const a = useMemo(() => data && analyzeWorkspace(data, c, indices), [data, c, indices])
   const dispatch = (action) => {
     if (action.type === 'undo' || action.type === 'redo') setMessage('')
@@ -389,7 +400,7 @@ function App() {
           <Workspace
             key={dataset.id}
             onChange={edit}
-            {...{ a, indices, filters, notify, dataset, dispatch, onFilter, open }}
+            {...{ a, indices, shown, leftOut, filters, notify, dataset, dispatch, onFilter, open }}
             replace={(c) => dispatch({ type: 'replace', c })}
             update={(diff) => dispatch({ type: 'update', diff })}
           />

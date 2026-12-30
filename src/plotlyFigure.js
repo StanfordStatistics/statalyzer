@@ -1,7 +1,7 @@
 import { axesOf } from './axes.js'
 import { facetsOf, previewSource } from './facets.js'
 import { facetPlotData } from './plotData.js'
-import { marginalTraces, panelTraces } from './plotlyTraces.js'
+import { leftOutTraces, marginalTraces, panelTraces } from './plotlyTraces.js'
 import { color, escapeText } from './plotlyTheme.js'
 
 const ink = '#2a3f5f'
@@ -327,6 +327,14 @@ export function plotlyFigure({ a, d, width, height, gridState, guide, focusRow, 
         focusRow,
         compact,
       })
+      if (d.leftOut) {
+        const here = (i) =>
+          (!col || String(a.data.rows[i][facets.col]) === grid.cols[cols.start + c]) &&
+          (!row || String(a.data.rows[i][facets.row]) === grid.rows[rows.start + r])
+        const marks = leftOutTraces(d, { here, xRange, focusRow })
+        panel.data.push(...marks.data)
+        panel.shapes.unshift(...marks.shapes)
+      }
       addPanel(figure, panel, suffix, multi)
       const id = nc * nr + r * nc + c + 1
       if (local.marginals?.x) {

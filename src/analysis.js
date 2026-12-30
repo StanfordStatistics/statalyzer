@@ -315,7 +315,7 @@ export function analyze(data, c, indices, scope = {}) {
     if (!fits(col(c.y), typeY) || (typeX && !fits(col(c.x), c.wide ? N : typeX))) {
       throw Error('Drag a column header to an axis. Click the type icon to change its type.')
     }
-    if (!indices.length) throw Error('No rows match these filters. Try adjusting a filter.')
+    if (!indices.length) throw Error('No rows to analyze. Try adjusting a filter or putting a row back.')
     const predictors = [c.x, ...c.extras]
     if (typeX && new Set([c.y, ...predictors]).size !== predictors.length + 1)
       throw Error('Use a different variable for each role.')
