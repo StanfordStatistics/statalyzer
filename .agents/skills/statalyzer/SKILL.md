@@ -10,6 +10,7 @@ Consult [README.md](../../../README.md) for the current workflows and [DESIGN.md
 ## Follow the data
 
 - Keep calculations in the browser. The Google Sheets importer requests a public CSV directly. Use sample or synthetic data for testing.
+- `src/launch.js` reads `?data=` and `&name=` from the page address and opens that dataset on arrival. It shares `fetchCSV` with the Google Sheets importer. Failures appear on the import screen.
 - `src/workspaceState.js` owns the dataset and plot tabs. Edits affect every plot of a dataset. Filters, assignments, selected statistics, and intervals belong to individual plots. Check inactive plots after retyping or removing a column.
 - `src/axes.js` separates physical axes from statistical roles. For a grouped analysis, the measurement can be on either axis. Check both orientations.
 - `src/analysis.js` partitions by observed combinations of categorical facets, color, and shape. Compare the plotted guides, tables, intervals, and CSV export for the same filtered rows. Round only for display.

@@ -30,6 +30,24 @@ For the first deployment, select **GitHub Actions** under **Settings → Pages �
 
 The [Statalyzer project skill](.agents/skills/statalyzer/SKILL.md) describes the workspace structure and checks for changes to plots, analyses, exports, and deployment.
 
+## Link to a dataset
+
+Add `?data=` to the address to open a dataset on arrival, and `&name=` to choose its tab name:
+
+```
+https://stanfordstatistics.github.io/statalyzer/?data=https://raw.githubusercontent.com/allisonhorst/palmerpenguins/main/inst/extdata/penguins.csv&name=Penguin%20survey
+```
+
+| `data` | Opens |
+| --- | --- |
+| `https://…/scores.csv` | A public CSV or other delimited text file. Without `name`, the tab uses the file name. |
+| `https://docs.google.com/spreadsheets/…` | A public Google Sheet |
+| `penguins` | The built-in Palmer Penguins sample |
+
+The browser downloads the file directly, so its host must allow requests from other sites (CORS). GitHub's `raw.githubusercontent.com` addresses do. Its `github.com/…/blob/…` pages do not. If the file cannot be read, the usual import screen appears with an explanation.
+
+Percent-encode the `data` value if it contains `&`, `+`, `%` or `#`. In JavaScript, use `encodeURIComponent(url)`. Combine these with `stats=quick` to use the proposed Statistics controls. Refreshing the page downloads the original data again and discards any edits.
+
 ## Try the proposed Statistics controls
 
 Open `dist/Statalyzer-preview.html` or add `?stats=quick` to the development URL. This edition uses the same worksheet and calculations with [a different set of controls below the plot](DESIGN.md#proposal-for-simpler-statistics). The regular edition keeps the checklist.
@@ -38,7 +56,7 @@ Choose **Palmer Penguins**. Drag **Species** to X and **Bill length (mm)** to Y.
 
 ## Try the interface
 
-* Start with a CSV file, a public Google Sheet, pasted data or the [Palmer Penguins sample](https://allisonhorst.github.io/palmerpenguins/). No dataset opens automatically. Once a table is open you can resize the panes by dragging the divider or using its arrow keys. Narrow phones stack the two panes.
+* Start with a CSV file, a public Google Sheet, pasted data or the [Palmer Penguins sample](https://allisonhorst.github.io/palmerpenguins/). No dataset opens automatically unless the [link names one](#link-to-a-dataset). Once a table is open you can resize the panes by dragging the divider or using its arrow keys. Narrow phones stack the two panes.
 * **Import data** adds a dataset tab at the top. Each dataset opens with a blank plot and remembers the last plot you visited. **New plot** adds a tab above the graph for another analysis of the current data.
 * Try **Duplicate plot** from the active plot tab’s arrow menu, then apply a filter to the copy. Each plot keeps its own filters, axes, facets, point styles, statistics and intervals. Table edits update every analysis of that dataset.
 * Use the active tab’s arrow menu to rename or close a dataset or plot. You can also double-click a tab or press F2 to rename it. Use the arrow keys to switch tabs. **Undo** reopens a closed tab, including all plots of a closed dataset.

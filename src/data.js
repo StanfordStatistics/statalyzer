@@ -201,8 +201,9 @@ export function googleSheetCSVUrl(link) {
   return url.href
 }
 
-export async function importGoogleSheet(link, { signal } = {}) {
-  const url = googleSheetCSVUrl(link)
+// Download a public file without credentials. An HTML response is usually a
+// login or error page. Every access problem is reported with the given message.
+export async function fetchCSV(url, name, { signal, message }) {
   let text
   try {
     const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
@@ -211,9 +212,13 @@ export async function importGoogleSheet(link, { signal } = {}) {
     }
   } catch (error) {
     if (signal?.aborted || error.name === 'AbortError') throw error
-    throw new Error(accessError)
+    throw new Error(message)
   }
   if (text === undefined || /^\s*<(?:!doctype|html|head|body)\b/i.test(text))
-    throw new Error(accessError)
-  return parseCSV(text, 'Google Sheet')
+    throw new Error(message)
+  return parseCSV(text, name)
+}
+
+export async function importGoogleSheet(link, { signal } = {}) {
+  return fetchCSV(googleSheetCSVUrl(link), 'Google Sheet', { signal, message: accessError })
 }
