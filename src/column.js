@@ -90,10 +90,11 @@ export function regressionColumns(data, a, which) {
 
 // Returns the new dataset and the number of rows whose inputs were present
 // but whose result was undefined, such as the log of a nonpositive value.
-export function formulaColumn(data, text, draftName) {
+// Given `indices`, the formula uses and fills only those rows.
+export function formulaColumn(data, text, draftName, indices) {
   const name = validColumnName(data.columns, data.columns.length, draftName)
-  const { values, missing, invalid } = evaluateFormula(data, text)
-  if (missing + invalid === data.rows.length)
+  const { values, missing, invalid } = evaluateFormula(data, text, indices)
+  if (missing + invalid === (indices ?? data.rows).length)
     throw new Error('The formula is blank or undefined in every row.')
   return { data: appendColumn(data, name, values), missing, invalid }
 }

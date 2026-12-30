@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseCSV } from '../src/data.js'
 import { summary } from '../src/analysis.js'
-import { aliasFor, evaluateFormula } from '../src/formula.js'
+import { aliasFor, calculate, evaluateFormula, summariesIn } from '../src/formula.js'
 import { formulaColumn } from '../src/column.js'
 import { moments } from '../src/sample.js'
 
@@ -140,4 +140,52 @@ test('categorical variables can be compared with quoted text', () => {
   assert.throws(() => run('species == "Adelie', d), /Close the text in quotes that starts at character 12/)
   const coded = parseCSV('Code\n007\n010')
   assert.deepEqual(run('code == "007"', coded).values, [1, 0])
+})
+
+test('the calculator gives a number or a column', () => {
+  assert.deepEqual(calculate(data, 'mean(depth)'), { kind: 'scalar', value: 2 })
+  assert.deepEqual(calculate(data, '2 + 3'), { kind: 'scalar', value: 5 })
+  assert.deepEqual(calculate(data, 'log(0)'), { kind: 'scalar', value: null })
+  assert.deepEqual(calculate(data, '1 / log(bill_length_mm / bill_length_mm)').invalid, 4)
+  assert.deepEqual(calculate(data, 'depth - mean(depth)'), {
+    kind: 'column',
+    values: [-1, null, 1, 0],
+    missing: 1,
+    invalid: 0,
+  })
+  assert.throws(() => calculate(data, ''), /Enter a formula/)
+  assert.throws(() => calculate(data, 'species'), /Compare text with == or !=/)
+})
+
+test('the calculator uses only the filtered rows', () => {
+  assert.equal(calculate(data, 'mean(bill_length_mm)', [0, 2]).value, 5)
+  assert.deepEqual(calculate(data, 'bill_length_mm - mean(bill_length_mm)', [0, 2]).values, [-3, 3])
+  // B exists in the dataset, so hiding it gives zero rather than a typo error.
+  assert.equal(calculate(data, 'mean(species == "B")', [0, 2]).value, 0)
+  assert.throws(() => calculate(data, 'mean(species == "C")', [0, 2]), /does not occur/)
+  assert.throws(() => calculate(data, 'mean(depth)', []), /at least one value/)
+  assert.deepEqual(calculate(data, 'depth + 1', []).values, [])
+})
+
+test('only formulas with a summary depend on the filters', () => {
+  const names = (text) => summariesIn(data.columns, text)
+  assert.deepEqual(names('log(depth) + exp(depth) * (species == "A")'), [])
+  assert.deepEqual(names('log(depth) - mean(log(depth))'), ['mean'])
+  assert.deepEqual(names('-(depth - min(depth)) / (max(depth) - min(depth))'), ['min', 'max'])
+  assert.deepEqual(names('sqrt(depth > quantile(depth, mean(depth > 1)))'), ['quantile', 'mean'])
+  assert.deepEqual(names('mean(depth'), [])
+})
+
+test('a column with filters applied matches the calculator and leaves hidden rows blank', () => {
+  const adelie = penguins.rows.flatMap((row, i) => (row[0] === 'Adelie' ? [i] : []))
+  const text = 'bill_length_mm - mean(bill_length_mm)'
+  const preview = calculate(penguins, text, adelie)
+  const { data: next, missing } = formulaColumn(penguins, text, 'Centered', adelie)
+  const saved = next.rows.map((row) => row.at(-1))
+  assert.deepEqual(adelie.map((i) => saved[i]), preview.values)
+  assert.equal(missing, preview.missing)
+  close(moments(preview.values.filter((v) => v != null)).mean, 0, 1e-9)
+  const shown = new Set(adelie)
+  saved.forEach((v, i) => shown.has(i) || assert.equal(v, null))
+  assert.throws(() => formulaColumn(data, 'log(depth - 1)', 'x', [0]), /every row/)
 })

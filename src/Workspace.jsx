@@ -23,6 +23,7 @@ import {
   eda,
 } from './analysis.js'
 import { PlotTabs } from './WorkspaceTabs.jsx'
+import { plotNames } from './workspaceState.js'
 import { DataView } from './DataView.jsx'
 import { regressionColumns } from './column.js'
 import { CodePanel } from './CodePanel.jsx'
@@ -499,6 +500,7 @@ export function Workspace({
         <div className="worksheet">
           <DataView
             {...{ data, indices, axes, facets, setDragging, focusToken, focusRow, notify, filters }}
+            plotName={plotNames(dataset)[dataset.plots.findIndex((plot) => plot.id === dataset.plotId)]}
             onRowSelect={focus}
             onChange={(next, removed) => {
               if (next.rows.length !== data.rows.length) focus(null)

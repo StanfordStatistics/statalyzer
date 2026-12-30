@@ -30,7 +30,9 @@ import {
   validColumnName,
 } from './column.js'
 import { buckets, fmt, frequencies } from './analysis.js'
-import { aliasFor, evaluateFormula } from './formula.js'
+import { evaluateFormula, summariesIn } from './formula.js'
+import { Calculator } from './Calculator.jsx'
+import { FormulaHelp, FormulaInput } from './FormulaInput.jsx'
 import { DatasetIcon, Menu, Modal, Type, IconButton, download, dragKey } from './ui.jsx'
 import './data.css'
 
@@ -44,27 +46,34 @@ const dimensions = (data) =>
   count(data.columns.length) +
   (data.columns.length === 1 ? ' variable' : ' variables')
 
+const filterSymbols = {
+  eq: '=',
+  ne: '≠',
+  lt: '<',
+  le: '≤',
+  gt: '>',
+  ge: '≥',
+  missing: 'is missing',
+  present: 'is present',
+  contains: 'contains',
+}
+const filterLabel = (columns, { index, op, value }) =>
+  [columns[index]?.name, filterSymbols[op] ?? op, value ?? ''].join(' ').trim()
+
 const addModes = [
   ['empty', 'Empty'],
   ['formula', 'Formula'],
 ]
 
-// Prefer a short alias when it is unambiguous and can be typed as a name.
-function formulaReference(columns, index) {
-  const alias = aliasFor(columns[index].name)
-  const unique = columns.filter((col) => aliasFor(col.name) === alias).length === 1
-  return unique && /^[\p{L}_]/u.test(alias) ? alias : '`' + columns[index].name + '`'
-}
-
-function FormulaPreview({ data, formula }) {
+function FormulaPreview({ data, formula, indices }) {
   const result = useMemo(() => {
     if (!formula.trim()) return null
     try {
-      return evaluateFormula(data, formula)
+      return evaluateFormula(data, formula, indices)
     } catch (error) {
       return { error: error.message }
     }
-  }, [data, formula])
+  }, [data, formula, indices])
   if (!result) return null
   if (result.error)
     return (
@@ -73,9 +82,9 @@ function FormulaPreview({ data, formula }) {
       </p>
     )
   const { values, missing, invalid } = result
-  const computed = values.length - missing - invalid
-  const sample = values
-    .filter((v) => v != null)
+  const defined = values.filter((v) => v != null)
+  const computed = defined.length
+  const sample = defined
     .slice(0, 3)
     .map((v) => fmt(v, 4))
   return (
@@ -89,43 +98,29 @@ function FormulaPreview({ data, formula }) {
   )
 }
 
-function AddColumnDialog({ data, onSave, onClose }) {
-  const numeric = data.columns.map((col, i) => (col.type === 'number' ? i : -1)).filter((i) => i >= 0)
-  const categorical = data.columns.map((col, i) => (col.type === 'number' ? -1 : i)).filter((i) => i >= 0)
+function AddColumnDialog({ data, onSave, onClose, indices, filters, plotName }) {
   const [mode, setMode] = useState('empty')
   const [formula, setFormula] = useState('')
-  const [name, setName] = useState('')
-  const [named, setNamed] = useState(false)
+  const [draftName, setName] = useState(null)
   const [type, setType] = useState('number')
+  const [filtering, setFiltering] = useState(false)
   const [error, setError] = useState('')
-  const formulaInput = useRef()
-  const suggest = (op, text = formula) => {
-    if (!named) setName(op === 'formula' ? text.trim() : '')
-  }
+  // Filters only change the values when a summary looks across rows.
+  const used = filters.length ? summariesIn(data.columns, formula) : []
+  const rows = mode === 'formula' && filtering && used.length ? indices : undefined
+  const conditions = filters.map((filter) => filterLabel(data.columns, filter)).join(', ')
+  const suggested = mode === 'formula' ? formula.trim() + (rows ? ' [' + conditions + ']' : '') : ''
+  const name = draftName ?? suggested
+  const hidden = data.rows.length - indices.length
   const editFormula = (text) => {
     setFormula(text)
-    suggest('formula', text)
     setError('')
-  }
-  function insert(index) {
-    const input = formulaInput.current
-    // A categorical variable needs a quoted value. Leave the cursor inside the quotes.
-    const text = data.columns[index].type !== 'number'
-    const token = formulaReference(data.columns, index) + (text ? ' == ""' : '')
-    const startAt = input?.selectionStart ?? formula.length
-    const endAt = input?.selectionEnd ?? formula.length
-    const cursor = startAt + token.length - (text ? 1 : 0)
-    editFormula(formula.slice(0, startAt) + token + formula.slice(endAt))
-    requestAnimationFrame(() => {
-      input?.focus()
-      input?.setSelectionRange(cursor, cursor)
-    })
   }
   function submit(e) {
     e.preventDefault()
     try {
       if (mode === 'formula') {
-        const { data: next, invalid } = formulaColumn(data, formula, name)
+        const { data: next, invalid } = formulaColumn(data, formula, name, rows)
         return onSave(
           next,
           true,
@@ -161,9 +156,7 @@ function AddColumnDialog({ data, onSave, onClose }) {
                 disabled={value !== 'empty' && !data.columns.length}
                 onClick={() => {
                   setMode(value)
-                  suggest(value)
                   setError('')
-                  if (value === 'formula') requestAnimationFrame(() => formulaInput.current?.focus())
                 }}
               >
                 {label}
@@ -174,83 +167,58 @@ function AddColumnDialog({ data, onSave, onClose }) {
         </fieldset>
         {mode === 'formula' && (
           <>
-            <label>
-              Formula
-              <input
-                ref={formulaInput}
-                className="field ds-formula"
-                value={formula}
-                spellCheck={false}
-                autoComplete="off"
-                placeholder={
-                  numeric.length > 1
-                    ? '2 * ' +
-                      formulaReference(data.columns, numeric[1]) +
-                      ' - ' +
-                      formulaReference(data.columns, numeric[0])
-                    : numeric.length
-                      ? 'log(' + formulaReference(data.columns, numeric[0]) + ')'
-                      : formulaReference(data.columns, 0) + ' == "…"'
-                }
-                onChange={(e) => editFormula(e.target.value)}
-              />
-            </label>
-            <label>
-              Insert variable
-              <select
-                className="field"
-                value=""
-                onChange={(e) => e.target.value !== '' && insert(+e.target.value)}
-              >
-                <option value="" disabled>
-                  Choose a variable
-                </option>
-                {[
-                  ['Quantitative', numeric],
-                  ['Categorical (compare with text)', categorical],
-                ].map(
-                  ([label, list]) =>
-                    list.length > 0 && (
-                      <optgroup key={label} label={label}>
-                        {list.map((i) => (
-                          <option key={i} value={i}>
-                            {data.columns[i].name} → {formulaReference(data.columns, i)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ),
-                )}
-              </select>
-            </label>
-            <FormulaPreview data={data} formula={formula} />
-            <details className="ds-formula-help">
-              <summary>Operators and functions</summary>
-              <p>
-                <code>+ − * / ^</code> and parentheses. <code>log</code> (natural), <code>log10</code>,{' '}
-                <code>exp</code>, <code>sqrt</code>, <code>abs</code> and <code>pi</code>.
-              </p>
-              <p>
-                <code>&lt; &lt;= &gt; &gt;= == !=</code> give 1 when true and 0 when false. For
-                example, <code>mean(body_mass_g &gt; 4000)</code> is a proportion and{' '}
-                <code>(x &gt; 1) * (x &lt; 3)</code> requires both.
-              </p>
-              <p>
-                Compare a categorical variable with text in quotes using <code>==</code> or{' '}
-                <code>!=</code>, e.g. <code>species == "Adelie"</code> or{' '}
-                <code>body_mass_g * (sex == "female")</code>. Text matches case exactly.
-              </p>
-              <p>
-                <code>mean</code>, <code>sd</code>, <code>min</code>, <code>max</code>,{' '}
-                <code>median</code> and <code>quantile(x, q)</code> summarize every row where their
-                argument is defined, including rows hidden by filters. For example,{' '}
-                <code>(x - mean(x)) / sd(x)</code> standardizes <code>x</code>.
-              </p>
-              <p>
-                Refer to a variable by its lowercase name with underscores or by its full name in
-                backticks. Rows with a missing input or an undefined result stay blank. The values are
-                saved and do not update if the data change later.
-              </p>
-            </details>
+            <FormulaInput
+              data={data}
+              label="Formula"
+              value={formula}
+              onChange={editFormula}
+              autoFocus
+            />
+            {used.length > 0 && (
+              <div className="ds-apply-filters">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={filtering}
+                    aria-describedby="apply-filters-note"
+                    onChange={(e) => {
+                      setFiltering(e.target.checked)
+                      setError('')
+                    }}
+                  />
+                  Apply the filters for {plotName}
+                </label>
+                <p id="apply-filters-note">
+                  {conditions}.{' '}
+                  {filtering
+                    ? used.join(', ') +
+                      (used.length === 1 ? ' uses' : ' use') +
+                      ' only the ' +
+                      count(indices.length) +
+                      ' matching rows. The other ' +
+                      count(hidden) +
+                      ' stay blank, even if you change the filters later.'
+                    : used.join(', ') +
+                      (used.length === 1 ? ' uses' : ' use') +
+                      ' all ' +
+                      count(data.rows.length) +
+                      ' rows, including the ' +
+                      count(hidden) +
+                      ' hidden by the filters.'}
+                </p>
+              </div>
+            )}
+            <FormulaPreview {...{ data, formula }} indices={rows} />
+            <FormulaHelp
+              rows={
+                rows
+                  ? 'the rows that pass this plot’s filters, where their argument is defined'
+                  : 'every row where their argument is defined, including rows hidden by filters'
+              }
+            >
+              Rows with a missing input or an undefined result stay blank. The values are saved and do not
+              update if the data change later.
+            </FormulaHelp>
           </>
         )}
         <label>
@@ -260,7 +228,6 @@ function AddColumnDialog({ data, onSave, onClose }) {
             value={name}
             onChange={(e) => {
               setName(e.target.value)
-              setNamed(true)
               setError('')
             }}
             placeholder="e.g. Height (cm)"
@@ -425,6 +392,8 @@ function ColumnHeader({
   setDragging,
   onChange,
   report,
+  filters,
+  plotName,
 }) {
   const column = data.columns[index]
   const [renaming, rename] = useState(false)
@@ -433,6 +402,8 @@ function ColumnHeader({
   const heading = useRef(null)
   const sorted = sort?.index === index
   const axis = axes.x === index ? 'X' : axes.y === index ? 'Y' : undefined
+  const conditions = filters.filter((f) => f.index === index).map((f) => filterLabel(data.columns, f))
+  const filterTitle = 'Filter for ' + plotName + ': ' + conditions.join(' and ')
   const facet = facets.row === index ? 'Row' : facets.col === index ? 'Col' : undefined
   const next = column.type === 'number' ? 'categorical' : 'quantitative'
   const current = column.type === 'number' ? 'Quantitative' : 'Categorical'
@@ -529,6 +500,11 @@ function ColumnHeader({
             <Type col={column} />
           </button>
           <HeaderChart {...{ data, indices, index }} />
+          {conditions.length > 0 && (
+            <span className="ds-filtered" role="img" aria-label={filterTitle} title={filterTitle}>
+              <LuFilter />
+            </span>
+          )}
           {(axis || facet) && (
             <b title={axis ? axis + ' axis' : facet === 'Row' ? 'Row facet' : 'Column facet'}>
               {axis ?? facet}
@@ -716,6 +692,7 @@ export function DataView({
   facets = { row: -1, col: -1 },
   setDragging,
   filters = [],
+  plotName,
   onClearFilter,
 }) {
   const { rows, columns } = data
@@ -992,23 +969,13 @@ export function DataView({
                 <LuX />
               </button>
             )}
-            {filters.map(({ index, op, value }, i) => {
-              const label =
-                columns[index]?.name +
-                ' ' +
-                ({
-                  eq: '=',
-                  ne: '≠',
-                  lt: '<',
-                  le: '≤',
-                  gt: '>',
-                  ge: '≥',
-                  missing: 'is missing',
-                  present: 'is present',
-                  contains: 'contains',
-                }[op] ?? op) +
-                ' ' +
-                (value ?? '')
+            {filters.length > 0 && (
+              <span className="ds-filter-scope" title={'Filters for ' + plotName}>
+                Filters for {plotName}:
+              </span>
+            )}
+            {filters.map((filter, i) => {
+              const label = filterLabel(columns, filter)
               return (
                 <button
                   key={i}
@@ -1062,6 +1029,8 @@ export function DataView({
                       setDragging,
                       onChange,
                       report,
+                      filters,
+                      plotName,
                     }}
                   />
                 ))}
@@ -1186,9 +1155,10 @@ export function DataView({
           )}
         </footer>
       </div>
+      <Calculator {...{ data, indices, plotName }} filtered={filters.length > 0} />
       {columnDialog === 'add' && (
         <AddColumnDialog
-          data={data}
+          {...{ data, indices, filters, plotName }}
           onClose={() => setColumnDialog(null)}
           onSave={(next, computed, message) => {
             if (slice.length) setTarget({ row: slice[0], col: columns.length, edit: !computed })

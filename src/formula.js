@@ -251,9 +251,13 @@ function usesColumn(node) {
 export function compileFormula(columns, text) {
   const tree = parse(columns, text)
   if (!usesColumn(tree)) throw new Error('Use at least one variable in the formula.')
+  requireNumber(columns, tree)
+  return tree
+}
+
+function requireNumber(columns, tree) {
   if (typeOf(columns, tree) !== 'number')
     throw new Error('Compare text with == or !=, e.g. species == "Adelie".')
-  return tree
 }
 
 // Text (a categorical column or a quoted value) may only be tested for equality.
@@ -347,12 +351,10 @@ function checkLevels(data, node) {
   for (const child of [node.a, node.b, node.q]) checkLevels(data, child)
 }
 
-/** Evaluate a formula for every row. Missing inputs give null and undefined
- * results (log of a nonpositive value, division by zero) give null too, but are
- * counted separately so the dialog can explain them.
- */
-export function evaluateFormula(data, text) {
-  const tree = compileFormula(data.columns, text)
+// Returns a function giving the tree's value in a row. Summaries use only the
+// rows in `indices`. Quoted values are checked against the whole dataset, so a
+// category hidden by a filter counts as absent rather than misspelled.
+function evaluator(data, tree, indices) {
   checkLevels(data, tree)
   const cache = new Map()
   // Return null for a missing input, otherwise a number that may be non-finite.
@@ -399,8 +401,8 @@ export function evaluateFormula(data, text) {
     if (cache.has(node)) return cache.get(node)
     const spec = summaries[node.name]
     const values = []
-    for (const row of data.rows) {
-      const v = value(node.a, row)
+    for (const i of indices) {
+      const v = value(node.a, data.rows[i])
       if (v != null && Number.isFinite(v)) values.push(v)
     }
     if (values.length < (spec.min ?? 1))
@@ -419,10 +421,18 @@ export function evaluateFormula(data, text) {
     cache.set(node, result)
     return result
   }
+  return (row) => value(tree, row)
+}
+
+const everyRow = (data) => data.rows.map((_, i) => i)
+
+// Missing inputs give null and undefined results (log of a nonpositive value,
+// division by zero) give null too, but are counted separately to explain them.
+function columnValues(data, evaluate, indices) {
   let missing = 0,
     invalid = 0
-  const values = data.rows.map((row) => {
-    const v = value(tree, row)
+  const values = indices.map((i) => {
+    const v = evaluate(data.rows[i])
     if (v == null) {
       missing++
       return null
@@ -434,4 +444,49 @@ export function evaluateFormula(data, text) {
     return v
   })
   return { values, missing, invalid }
+}
+
+/** Evaluate a formula for a new column, with one value per row of the dataset.
+ * Given `indices`, summaries use only those rows and every other row is null.
+ */
+export function evaluateFormula(data, text, indices) {
+  const tree = compileFormula(data.columns, text)
+  const used = indices ?? everyRow(data)
+  const result = columnValues(data, evaluator(data, tree, used), used)
+  if (!indices) return result
+  const values = new Array(data.rows.length).fill(null)
+  indices.forEach((i, k) => (values[i] = result.values[k]))
+  return { ...result, values }
+}
+
+/** The summary functions in a formula, or none if it is incomplete. Only these
+ * look across rows, so without one a filter cannot change any row's value.
+ */
+export function summariesIn(columns, text) {
+  const names = new Set()
+  function visit(node) {
+    if (!node) return
+    if (node.kind === 'summary') names.add(node.name)
+    // Only operators and functions have child nodes under these keys.
+    for (const child of [node.a, node.b, node.q]) visit(child)
+  }
+  try {
+    visit(parse(columns, text))
+  } catch {
+    return []
+  }
+  return [...names]
+}
+
+/** Evaluate an expression without saving it. An expression that reads a column
+ * outside a summary gives one value for each row in `indices`. Anything else
+ * gives a single number, or null when it is undefined.
+ */
+export function calculate(data, text, indices = everyRow(data)) {
+  const tree = parse(data.columns, text)
+  requireNumber(data.columns, tree)
+  const evaluate = evaluator(data, tree, indices)
+  if (rowDependent(tree)) return { kind: 'column', ...columnValues(data, evaluate, indices) }
+  const value = evaluate(null)
+  return { kind: 'scalar', value: Number.isFinite(value) ? value : null }
 }

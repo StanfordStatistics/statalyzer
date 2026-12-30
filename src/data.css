@@ -212,6 +212,18 @@
   border-bottom: 1px solid var(--line);
   scrollbar-width: thin;
 }
+.ds-chips .ds-filter-scope {
+  flex: none;
+  max-width: 60%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ds-col-tools .ds-filtered {
+  display: flex;
+  flex: none;
+  font-size: 13px;
+  color: var(--accent);
+}
 .ds-chips button {
   flex: none;
   max-width: 78%;
@@ -540,6 +552,80 @@
   width: 25px;
   height: 29px;
 }
+/* The calculator stays below the table and scrolls when the pane is short. */
+.ds-calc {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 60%;
+  border-top: 1px solid var(--line);
+}
+.ds-calc-toggle {
+  flex: none;
+  justify-content: flex-start;
+  width: 100%;
+  height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 570;
+  color: #464d66;
+}
+.ds-calc-toggle:hover {
+  background: #f3f4f8;
+}
+.ds-calc-toggle:focus-visible {
+  outline-offset: -2px;
+}
+.ds-calc-toggle svg {
+  font-size: 15px;
+}
+.ds-calc-toggle svg:last-child {
+  margin-left: auto;
+}
+.ds-calc-body {
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 13px 13px;
+}
+.ds-calc-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ds-calc-input label {
+  flex: 1 1 140px;
+  min-width: 0;
+  gap: 5px;
+  font-size: 12px;
+}
+.ds-calc-input label:first-child {
+  flex: 3 1 210px;
+}
+.ds-calc-body .ds-calc-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.ds-calc-result:empty {
+  display: none;
+}
+.ds-calc-body p,
+.ds-calc-body .ds-formula-preview,
+.ds-calc-body .ds-formula-help {
+  margin-top: 0;
+}
+.ds-calc-value {
+  font-size: 20px;
+  font-weight: 620;
+  user-select: text;
+}
+.ds-calc-column b {
+  font-weight: 600;
+  color: var(--ink);
+}
 @container worksheet (max-width:410px) {
   .ds-title {
     padding: 12px 10px 6px 13px;
@@ -608,6 +694,23 @@
   }
   .ds-name div > span {
     font-size: 10.5px;
+  }
+  .ds-calc {
+    max-height: 46%;
+  }
+  .ds-calc-toggle {
+    height: 27px;
+  }
+  .ds-calc-body {
+    gap: 6px;
+    padding-top: 0;
+  }
+  .ds-calc-input label {
+    gap: 2px;
+  }
+  /* Leave room for a data row while the calculator is open. */
+  .ds-view:has(.ds-calc-body) .ds-pager {
+    display: none;
   }
   .ds-tools {
     height: 36px;
@@ -723,6 +826,21 @@ dialog.ds-import-dialog {
 }
 .ds-form .ds-formula-error {
   color: #a32239;
+}
+.ds-form .ds-apply-filters label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.ds-apply-filters input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ds-form .ds-apply-filters p {
+  margin: 4px 0 0 23px;
 }
 .ds-formula-help {
   font-size: 13px;

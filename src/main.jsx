@@ -119,6 +119,24 @@ function Help({ close }) {
         numeric to switch to quantitative. Click a name to rename it. Use the arrow to sort. Click a
         plotted point to find its row, or select a cell to highlight the observation.
       </p>
+      <h3>Use the calculator</h3>
+      <p>
+        Open <b>Calculator</b> below the table and enter an expression such as{' '}
+        <code>mean(bill_length_mm)</code>. It uses the rows that pass the current plot’s filters and saves
+        nothing. An expression with a value for each row shows the first five.
+      </p>
+      <p>
+        Filters belong to the plot, so the table and the calculator change when you switch plots. The label
+        above the table names the plot, and a filter icon marks each filtered column.
+      </p>
+      <p>
+        To save a column, choose <b>Add variable → Formula</b> from the + menu. It uses and fills every
+        row, even with filters on. If the formula has a summary such as <code>mean</code> or{' '}
+        <code>max</code>, you can check <b>Apply the filters</b> instead. For example, with a filter for
+        Adelie, <code>bill_length_mm - mean(bill_length_mm)</code> then uses the Adelie mean, and the other
+        species stay blank even after you remove the filter. Formulas without a summary, such as{' '}
+        <code>log(body_mass_g)</code>, give the same values either way.
+      </p>
       <h3>Choose sample statistics</h3>
       <p>
         Drag a column to an axis to see statistics for that plot.{' '}
