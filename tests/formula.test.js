@@ -219,3 +219,31 @@ test('a column with filters applied matches the calculator and leaves hidden row
   saved.forEach((v, i) => shown.has(i) || assert.equal(v, null))
   assert.throws(() => formulaColumn(data, 'log(depth - 1)', 'x', [0]), /every row/)
 })
+
+test('sd and var take an optional ddof, which defaults to the sample version', () => {
+  const box = parseCSV('Ticket\n' + '10\n'.repeat(18) + '-10\n'.repeat(20), 'Roulette')
+  const value = (text) => calculate(box, text).value
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' is not ' + b)
+  close(value('sd(ticket, ddof=0)'), Math.sqrt(100 - (20 / 38) ** 2))
+  close(value('sd(ticket, ddof=0)'), value('sqrt(mean((ticket - mean(ticket))^2))'))
+  close(value('sd(ticket)'), value('sd(ticket, ddof=1)'))
+  close(value('sd(ticket, DDOF = 2)'), value('sqrt(sum((ticket - mean(ticket))^2) / (count(ticket) - 2))'))
+  close(value('var(ticket, ddof=0)'), value('sd(ticket, ddof=0)^2'))
+  // Both versions in one formula stay separate.
+  close(value('sd(ticket, ddof=0) / sd(ticket)'), Math.sqrt(37 / 38))
+  close(value('sqrt(20) * sd(ticket, ddof=0)'), 44.6593756539)
+  const z = evaluateFormula(box, '(ticket - mean(ticket)) / sd(ticket, ddof=0)').values
+  close(z.reduce((a, b) => a + b * b, 0) / z.length, 1)
+
+  const one = parseCSV('X\n5\n')
+  assert.equal(calculate(one, 'sd(x, ddof=0)').value, 0)
+  assert.throws(() => calculate(one, 'sd(x)'), /at least 2 values/)
+  assert.throws(() => value('sd(ticket, 0)'), /ddof=0/)
+  assert.throws(() => value('sd(ticket, ddof=0.5)'), /whole number/)
+  assert.throws(() => value('sd(ticket, ddof=-1)'), /whole number/)
+  assert.throws(() => value('sd(ticket, ddof=)'), /whole number/)
+  assert.throws(() => value('mean(ticket, ddof=0)'), /Only sd\(\) and var\(\)/)
+  assert.throws(() => value('sqrt(ticket, ddof=0)'), /one argument/)
+  assert.throws(() => value('sd(ticket = 10)'), /Use == to test equality/)
+  assert.throws(() => value('sd(ticket, ddof=0, 1)'), /closing|Unexpected/)
+})

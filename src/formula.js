@@ -27,8 +27,10 @@ const summaries = {
   count: { args: 1, min: 0, text: true, compute: (v) => v.length },
   sum: { args: 1, min: 0, compute: (v) => v.reduce((a, b) => a + b, 0) },
   mean: { args: 1, compute: (v) => moments(v).mean },
-  sd: { args: 1, min: 2, compute: (v) => moments(v).sd },
-  var: { args: 1, min: 2, compute: (v) => moments(v).ss / (v.length - 1) },
+  // As in NumPy, `ddof` is subtracted from n in the divisor, but the default is
+  // the sample SD: ddof=0 divides by n, for a box or a whole population.
+  sd: { args: 1, ddof: 1, compute: (v, q, ddof) => Math.sqrt(moments(v).ss / (v.length - ddof)) },
+  var: { args: 1, ddof: 1, compute: (v, q, ddof) => moments(v).ss / (v.length - ddof) },
   min: { args: 1, compute: (v) => v.reduce((a, b) => Math.min(a, b)) },
   max: { args: 1, compute: (v) => v.reduce((a, b) => Math.max(a, b)) },
   median: { args: 1, compute: (v) => quantileOf(sorted(v), 0.5) },
@@ -61,6 +63,13 @@ function tokenize(text) {
     pattern.lastIndex = i
     const match = pattern.exec(text)
     if (!match) {
+      // A single = only names an option, as in sd(x, ddof=0).
+      const [comma, option] = tokens.slice(-2)
+      if (text[i] === '=' && comma?.value === ',' && option?.type === 'name' && /^ddof$/i.test(option.value)) {
+        tokens.push({ type: 'op', value: '=', at: i + 1, text: '=' })
+        i++
+        continue
+      }
       if (text[i] === '=') throw new Error('Use == to test equality, at character ' + (i + 1) + '.')
       if ('"\'“‘'.includes(text[i]))
         throw new Error('Close the text in quotes that starts at character ' + (i + 1) + '.')
@@ -181,10 +190,22 @@ function parse(columns, text) {
     const list = [compare()]
     while (isOp(',')) {
       pos++
+      if (tokens[pos + 1]?.type === 'op' && tokens[pos + 1].value === '=') {
+        pos += 2
+        list.ddof = divisorOption()
+        break
+      }
       list.push(compare())
     }
     expect(')')
     return list
+  }
+  function divisorOption() {
+    const token = peek()
+    if (token?.type !== 'num' || !Number.isInteger(token.value))
+      throw new Error('ddof must be a whole number, such as 0 or 1.')
+    pos++
+    return token.value
   }
   function atom() {
     const token = peek()
@@ -215,21 +236,26 @@ function parse(columns, text) {
       const call = isOp('(')
       if (call && functions[name]) {
         const list = args()
-        if (list.length !== 1) throw new Error(token.value + '() takes one argument.')
+        if (list.length !== 1 || list.ddof !== undefined)
+          throw new Error(token.value + '() takes one argument.')
         return { kind: 'fn', fn: functions[name], a: list[0] }
       }
       if (call && summaries[name]) {
         const list = args()
-        const { args: count } = summaries[name]
+        const { args: count, ddof } = summaries[name]
+        if (list.ddof !== undefined && ddof === undefined)
+          throw new Error('Only sd() and var() take ddof.')
         if (list.length !== count)
           throw new Error(
             name === 'quantile'
               ? 'Use quantile(expression, q) with q between 0 and 1.'
-              : name + '() takes one argument.',
+              : ddof !== undefined
+                ? 'Use ' + name + '(x), or ' + name + '(x, ddof=0) to divide by n.'
+                : name + '() takes one argument.',
           )
         if (list[1] && rowDependent(list[1]))
           throw new Error('quantile’s second argument cannot depend on a row’s values.')
-        return { kind: 'summary', name, a: list[0], q: list[1] }
+        return { kind: 'summary', name, a: list[0], q: list[1], ddof: list.ddof ?? ddof }
       }
       if (call) throw new Error('Unknown function ' + quote(token.value) + ' at character ' + token.at + '.')
       const index = resolve(token.value, token.at, false)
@@ -418,11 +444,12 @@ function evaluator(data, tree, indices) {
       const v = value(node.a, data.rows[i])
       if (typeof v === 'string' || (v != null && Number.isFinite(v))) values.push(v)
     }
-    if (values.length < (spec.min ?? 1))
+    const min = spec.min ?? (node.ddof ?? 0) + 1
+    if (values.length < min)
       throw new Error(
         node.name +
           '() needs ' +
-          (spec.min ? 'at least ' + spec.min + ' values' : 'at least one value') +
+          (min > 1 ? 'at least ' + min + ' values' : 'at least one value') +
           ' where its argument is defined.',
       )
     let q
@@ -430,7 +457,7 @@ function evaluator(data, tree, indices) {
       q = value(node.q, null)
       if (!(q >= 0 && q <= 1)) throw new Error('quantile’s second argument must be between 0 and 1.')
     }
-    const result = spec.compute(values, q)
+    const result = spec.compute(values, q, node.ddof)
     cache.set(node, result)
     return result
   }

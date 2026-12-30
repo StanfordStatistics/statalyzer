@@ -108,6 +108,10 @@ export function FormulaHelp({ rows, children }) {
         standardizes <code>x</code>.
       </p>
       <p>
+        <code>sd</code> and <code>var</code> divide by <i>n</i> − 1. Add <code>ddof=0</code> to divide by{' '}
+        <i>n</i>: <code>sd(x, ddof=0)</code> is the SD of a box whose tickets are the values of <code>x</code>.
+      </p>
+      <p>
         <b>Summaries always use only the nonmissing values.</b> <code>count(x)</code> is the number of
         nonmissing values of <code>x</code>, so <code>sd(x) / sqrt(count(x))</code> is the standard error of
         its mean. To count the rows that meet a condition, use <code>sum</code>, e.g.{' '}
