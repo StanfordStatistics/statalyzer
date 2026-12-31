@@ -881,3 +881,32 @@
 .readout .problem + .sample-summary {
   margin-top: 12px;
 }
+
+/* Rows to leave out, under the plot. */
+.left-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: #535971;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+.left-out-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.left-out-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.left-out .btn {
+  padding: 5px 10px;
+}

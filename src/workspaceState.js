@@ -2,11 +2,12 @@ import { groupingColumns, short } from './analysis.js'
 import { regroupInterval } from './intervals.js'
 import { axesOf, mapping, plotFor, retypePlot } from './axes.js'
 import { facetsOf } from './facets.js'
+import { moveRows, setRowOut } from './leftOut.js'
 
 // Only the dataset owns rows. Plots hold column references and their own
 // analysis settings. All updates are immutable, including edits to a cell.
 function blankPlot(data, id, number) {
-  return { id, number, name: '', c: plotFor(data, { x: -1, y: -1 }), filters: [] }
+  return { id, number, name: '', c: plotFor(data, { x: -1, y: -1 }), filters: [], leftOut: [] }
 }
 
 export function currentDataset(workspace) {
@@ -97,7 +98,14 @@ function removeColumn(data, c, index) {
   return next
 }
 
-function editDataset(dataset, data, removed) {
+function editDataset(before, data, removed) {
+  const dataset = {
+    ...before,
+    plots: before.plots.map((plot) => {
+      const leftOut = moveRows(plot.leftOut, before.data.rows, data.rows)
+      return leftOut === plot.leftOut ? plot : { ...plot, leftOut }
+    }),
+  }
   const index = removed ?? dataset.data.columns.findIndex((col, i) => col.type !== data.columns[i].type)
   if (index < 0) return { ...dataset, data }
   const plots = dataset.plots.map((plot) => {
@@ -186,6 +194,14 @@ function editWorkspace(state, action) {
       return updateDataset(editDataset(dataset, action.data, action.removed))
     case 'filter':
       return updatePlot({ filters: action.filters })
+    // Switch one row off or on. A row that is back in stays on the list.
+    case 'leaveOut':
+      return updatePlot({ leftOut: setRowOut(plot.leftOut, action.row, action.out) })
+    // Put a row back and take it off the list, or every row without a number.
+    case 'forgetRows':
+      return updatePlot({
+        leftOut: action.row == null ? [] : plot.leftOut.filter((p) => p.row !== action.row),
+      })
     case 'replace':
       return updatePlot({ c: action.c })
     case 'update': {

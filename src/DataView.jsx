@@ -32,6 +32,7 @@ import {
 import { buckets, fmt, frequencies } from './analysis.js'
 import { columnDigits, formatCell } from './cellFormat.js'
 import { evaluateFormula, summariesIn } from './formula.js'
+import { rowsOut } from './leftOut.js'
 import { Calculator } from './Calculator.jsx'
 import { FormulaHelp, FormulaInput } from './FormulaInput.jsx'
 import { DatasetIcon, Menu, Modal, Type, IconButton, download, dragKey } from './ui.jsx'
@@ -684,6 +685,8 @@ export function DataView({
   data,
   onChange,
   indices,
+  analyzed = indices,
+  leftOut,
   onFilter,
   focusRow,
   focusToken,
@@ -736,6 +739,7 @@ export function DataView({
       return sort.direction * (typeof x === 'number' ? x - y : collator.compare(x, y))
     })
   }, [indices, rows, columns, digits, query, sort])
+  const out = useMemo(() => rowsOut(leftOut), [leftOut])
   const last = Math.max(0, Math.ceil(visible.length / pageSize) - 1)
   const current = Math.min(page, last)
   const start = current * pageSize
@@ -1060,7 +1064,11 @@ export function DataView({
                   onFocus={(e) => {
                     if (!e.target.matches('input')) onRowSelect(row)
                   }}
-                  className={row === focusRow ? 'ds-focused' : selected.has(row) ? 'ds-highlight' : ''}
+                  className={
+                    (row === focusRow ? 'ds-focused' : selected.has(row) ? 'ds-highlight' : '') +
+                    (out.has(row) ? ' ds-out' : '')
+                  }
+                  title={out.has(row) ? 'Left out of ' + plotName : undefined}
                 >
                   <th scope="row">
                     <div>
@@ -1168,7 +1176,12 @@ export function DataView({
           )}
         </footer>
       </div>
-      <Calculator {...{ data, indices, plotName }} filtered={filters.length > 0} />
+      <Calculator
+        {...{ data, plotName }}
+        indices={analyzed}
+        filtered={filters.length > 0}
+        leftOut={indices.length - analyzed.length}
+      />
       {columnDialog === 'add' && (
         <AddColumnDialog
           {...{ data, indices, filters, plotName }}

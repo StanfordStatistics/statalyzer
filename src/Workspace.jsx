@@ -32,6 +32,8 @@ import { SampleTables } from './SampleTables.jsx'
 import { Results, Interpretation, Settings } from './Results.jsx'
 
 import { useColumnDrag } from './useColumnDrag.js'
+import { LeftOut } from './LeftOut.jsx'
+import { rowsOut } from './leftOut.js'
 import { facetsOf, placeFacet } from './facets.js'
 import { axesOf, hasAxis, place, plotFor, studyFor, visualRoles } from './axes.js'
 import { channels, encodingError, usesBars } from './encodings.js'
@@ -301,6 +303,8 @@ function Divider({ frame, stacked, split, setSplit }) {
 export function Workspace({
   a,
   indices,
+  shown,
+  leftOut,
   filters,
   open,
   onChange,
@@ -338,8 +342,8 @@ export function Workspace({
     return () => observer.disconnect()
   }, [])
   useLayoutEffect(() => {
-    if (focusRow != null && !indices.includes(focusRow)) focus(null)
-  }, [indices])
+    if (focusRow != null && !shown.includes(focusRow)) focus(null)
+  }, [shown])
 
   const [settings, setSettings] = useState(false)
   const [fullSummary, setFullSummary] = useState(false)
@@ -357,6 +361,10 @@ export function Workspace({
         target.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom + 12,
       )
   }, [dragging])
+  const leftOutRows = useMemo(() => {
+    const out = rowsOut(leftOut)
+    return shown.filter((i) => out.has(i))
+  }, [shown, leftOut])
   const axes = axesOf(c)
   const facets = facetsOf(c)
   const blank = !hasAxis(c)
@@ -458,7 +466,8 @@ export function Workspace({
         <p>
           {fmt(missing)} excluded for missing values.{' '}
           {omitted > 0 && fmt(omitted) + ' outside the chosen groups. '}
-          {fmt(data.rows.length - indices.length)} rows filtered out.
+          {fmt(data.rows.length - shown.length)} rows filtered out.
+          {shown.length > indices.length && ' ' + fmt(shown.length - indices.length) + ' left out by you.'}
         </p>
         {a.strata && (
           <p>Each combination of categorical facets, color and shape is analyzed separately.</p>
@@ -499,7 +508,9 @@ export function Workspace({
         )}
         <div className="worksheet">
           <DataView
-            {...{ data, indices, axes, facets, setDragging, focusToken, focusRow, notify, filters }}
+            {...{ data, axes, facets, setDragging, focusToken, focusRow, notify, filters, leftOut }}
+            indices={shown}
+            analyzed={indices}
             plotName={plotNames(dataset)[dataset.plots.findIndex((plot) => plot.id === dataset.plotId)]}
             onRowSelect={focus}
             onChange={(next, removed) => {
@@ -557,6 +568,7 @@ export function Workspace({
                   onFigure={codeOpen ? setPlotExport : undefined}
                   a={chart}
                   onRow={viewData}
+                  leftOutRows={leftOutRows}
                   update={
                     chart.method === method
                       ? update
@@ -566,6 +578,7 @@ export function Workspace({
               ) : (
                 <Blank {...{ a, indices, dragging, hover, assign }} invalid={!blank} />
               )}
+              {!blank && <LeftOut {...{ leftOut, shown, focusRow, dispatch }} />}
               <div className="readout" ref={resultArea} tabIndex={-1}>
                 {!exploring && (
                   <div className="study">

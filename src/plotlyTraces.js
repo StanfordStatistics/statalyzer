@@ -646,6 +646,35 @@ function packed({ d, dots, scales, width, height, xRange, yRange }) {
   })
 }
 
+// Rows left out of the analysis stay in place as hollow markers. The dotted
+// line is the fit with every point, to compare with the current one.
+export function leftOutTraces(d, { here, xRange, focusRow }) {
+  const { points, fit } = d.leftOut
+  const marks = points.filter((p) => here(p.i))
+  const data = []
+  if (marks.length)
+    data.push({
+      type: 'scatter',
+      mode: 'markers',
+      x: marks.map((p) => p.x),
+      y: marks.map((p) => p.y),
+      customdata: marks.map((p) => p.i),
+      marker: {
+        symbol: 'circle-open',
+        color: '#5b6275',
+        size: uniform(marks.map((p) => (p.i === focusRow ? 15 : 10))),
+        line: { width: uniform(marks.map((p) => (p.i === focusRow ? 3 : 2))) },
+      },
+      text: marks.map((p) => 'Row ' + (p.i + 1) + ' · left out'),
+      hovertemplate: d.scatter
+        ? safe(d.xName) + '  %{x}<br>' + safe(d.yName) + '  %{y}<br>' + textHover
+        : textHover,
+    })
+  const [lo, hi] = xRange
+  const at = (x) => fit.intercept + fit.slope * x
+  return { data, shapes: fit ? [line(lo, at(lo), hi, at(hi), 'dot', '#8b91a5')] : [] }
+}
+
 export function panelTraces(options) {
   const { d, xRange, yRange, width, height, guide, focusRow } = options
   const scales = d.reference == null ? (options.scales ?? d.scales) : {}
